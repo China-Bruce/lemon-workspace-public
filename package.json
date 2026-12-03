@@ -1,0 +1,31 @@
+{
+  "name": "lemon-workspace",
+  "version": "0.0.26",
+  "description": "Lemon Workspace · 2.5D 远程办公室（多办公室 + 语音）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/run.js smoke",
+    "test:all": "node test/run.js",
+    "build": "node scripts/build.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
+    "express": "^5.3.0"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "optionalDependencies": {
+    "better-sqlite3": "^11.10.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.12"
+  }
+}

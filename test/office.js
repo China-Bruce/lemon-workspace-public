@@ -1,0 +1,75 @@
+// 公共设施 / 办公室设置 / Logo 测试：node test/office.js [baseUrl]   （请用全新的临时数据库启动服务，DB_FILE=/tmp/x.db）
+const { BASE, ok, sleep, client, sse: sseRaw, user, office: mkOffice, assert } = require('./_lib');
+(async () => {
+  const sfx = String(Date.now()).slice(-5);
+  const adm = await user('admin', 'admin123'), U = await user('u' + sfx), V = await user('v' + sfx);
+  await mkOffice(adm, [U, V]);
+  console.log('办公室设置');
+  let o = await U.o('');
+  ok(o.office && o.office.sceneId && o.office.deskCount === o.desks.length, '/api/office 返回场景、工位数');
+  ok(o.office.logo.ver === 0, '默认没有 Logo（前端显示站点名牌匾）');
+  let r = await U.o('/settings', { deskCount: 4 }, 'PUT');
+  ok(r.status === 403, '普通成员不能改办公室设置');
+  await U.o('/desks/8/claim', {});
+  await V.o('/desks/2/claim', {});
+  r = await adm.o('/settings', { deskCount: 4 }, 'PUT');
+  ok(r.office.deskCount === 4 && r.office.sceneId.startsWith('n4-'), '管理员把工位改成 4 个，场景自动切到 4 人场景');
+  ok(r.released >= 1, '超出范围的工位被释放');
+  o = await U.o('');
+  ok(o.desks.length === 4 && !o.me.deskId, '办公室只剩 4 个工位，8 号工位的人被请回');
+  r = await adm.o('/settings', { sceneId: 'n4-cream' }, 'PUT');
+  ok(r.office.sceneId === 'n4-cream', '切换到另一套 4 人场景');
+  r = await adm.o('/settings', { sceneId: 'n8-studio' }, 'PUT');
+  ok(r.status === 400, '场景和工位数不匹配会被拒绝');
+  r = await adm.o('/settings', { deskCount: 9 }, 'PUT');
+  ok(r.status === 400, '工位数超过 8 被拒绝');
+  r = await U.o('/desks/5/claim', {});
+  ok(r.status === 400, '不能认领超出范围的工位');
+
+  console.log('公共设施');
+  const free = (await U.o('')).desks.find(d => !d.user);
+  ok(free && (await U.o(`/desks/${free.id}/claim`, {})).me, '成员认领一个工位');
+  r = await U.o('/activity', { type: 'water', from: 'seat' });
+  ok(r.status === 400 && /饮水机/.test(r.error), '没有饮水机时不能「喝水」');
+  r = await U.o('/activity', { type: 'coffee', from: 'seat' });
+  ok(r.activity && r.activity.type === 'coffee', '基础咖啡机默认就有，可以倒咖啡');
+  const shop = (await U.o('/shop')).items;
+  const water = shop.find(i => i.slug === 'f_water'), sofa = shop.find(i => i.slug === 'f_sofa');
+  ok(water && water.category === 'facility' && !water.owned, '商店里有公共设施');
+  const before = (await U.o('')).me.points;
+  r = await U.o('/shop/buy', { itemId: water.id });
+  ok(r.me.points === before - water.price, '成员用自己的积分买饮水机');
+  r = await V.o('/shop/buy', { itemId: water.id });
+  ok(r.status === 400, '每件设施整个办公室只需买一次');
+  const sv = (await V.o('/shop')).items.find(i => i.slug === 'f_water');
+  ok(sv.owned && sv.boughtBy === U.me.username, '其他人看到「由 X 添置」');
+  o = await V.o('');
+  ok(o.office.facilities.water && o.office.facilities.water.by === U.me.username, '/api/office 返回设施');
+  await new Promise(res => setTimeout(res, 650));
+  r = await U.o('/activity', { type: 'water', from: 'seat' });
+  ok(r.activity && r.activity.type === 'water', '有了饮水机就能喝水');
+  r = await V('/api/inventory/equip', { itemId: sofa.id, equipped: true });
+  ok(r.status === 400, '设施不能当个人装饰摆放');
+  r = await V.o('/shop/buy', { itemId: sofa.id });
+  ok(r.status === 400 && /积分不足/.test(r.error), '积分不够买不了沙发');
+
+  console.log('Logo 墙');
+  const png = 'data:image/png;base64,' + Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString('base64');
+  r = await U.o('/logo', { dataUrl: png });
+  ok(r.status === 403, '普通成员不能上传 Logo');
+  r = await adm.o('/logo', { dataUrl: 'data:image/svg+xml;base64,PHN2Zz4=' });
+  ok(r.status === 400, '只接受浏览器处理后的 PNG/WebP（不直接存 SVG）');
+  r = await adm.o('/logo', { dataUrl: 'data:image/png;base64,' + 'A'.repeat(700 * 1024) });
+  ok(r.status === 400 && /太大/.test(r.error), '超过大小限制被拒绝');
+  r = await adm.o('/logo', { dataUrl: png, style: 'wood' });
+  ok(r.office.logo.ver > 0 && r.office.logo.style === 'wood', '管理员上传 Logo 并选择木质牌匾');
+  const img = await fetch(BASE + `/api/o/${adm.slug}/logo?v=` + r.office.logo.ver);
+  ok(img.status === 200 && img.headers.get('content-type') === 'image/png', 'Logo 图片可以访问');
+  r = await adm.o('/logo', null, 'DELETE');
+  ok(r.office.logo.ver === 0, '可以移除 Logo');
+
+  // 收尾
+  await adm.o('/settings', { deskCount: 8 }, 'PUT');
+  await U.o('/desks/leave', {}); await V.o('/desks/leave', {});
+  console.log('\n全部通过 ✅');
+})().catch(e => { console.error('\n失败 ❌', e.message); process.exit(1); });

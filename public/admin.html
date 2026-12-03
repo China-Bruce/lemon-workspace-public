@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>管理后台 · Lemon Workspace</title>
+<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/app.css">
+<style>
+body{overflow:auto}
+.wrap{max-width:1180px;margin:0 auto;padding:22px 24px 60px}
+.ahead{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;gap:12px}
+.ahead .brand img.hl{height:34px}
+.ahead .ver{font-size:11.5px;color:var(--muted);margin-left:8px;font-variant-numeric:tabular-nums}
+.ahead .tt{font-weight:700;font-size:15px;color:var(--ink2);border-left:1px solid var(--line);padding-left:12px}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:18px 20px;overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-weight:500;color:var(--muted);font-size:12px;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px;border-bottom:1px solid #F2EEE8;vertical-align:top}
+tr:last-child td{border-bottom:0}
+.u{display:flex;align-items:center;gap:8px;font-weight:600;white-space:nowrap}.u img{width:26px;height:26px;border-radius:50%}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.inline{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.inline .input{height:32px;width:90px;font-size:12.5px}
+.toolbar{display:flex;gap:8px;margin-bottom:14px;align-items:center;flex-wrap:wrap}
+.toolbar .input{max-width:220px;height:34px}
+.badge{display:inline-block;min-width:18px;height:18px;line-height:18px;border-radius:9px;background:#D9534F;color:#fff;font-size:11px;text-align:center;padding:0 5px;margin-left:6px}
+.atabs{display:flex;gap:4px;background:#EFEBE3;border-radius:12px;padding:4px;margin-bottom:14px;flex-wrap:wrap}
+.atabs button{border:0;background:none;height:34px;padding:0 14px;border-radius:9px;font-size:13.5px;color:var(--ink2)}
+.atabs button.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.denied{text-align:center;padding:80px 20px;color:var(--muted)}
+.muted{color:var(--muted)}
+.ban{color:#A0473A;font-size:12px}
+.vl{font-size:11.5px;color:var(--ink2);line-height:1.6;margin-top:4px}
+.vl b{font-weight:600}
+.rp-tgt{font-size:12px;color:var(--muted)}
+.act{display:flex;gap:6px;flex-wrap:wrap}
+details summary{cursor:pointer;color:var(--leaf);font-size:12px}
+.pill{font-size:11px;border-radius:6px;padding:2px 7px;background:#F1EEE8;white-space:nowrap}
+.pill.pub{background:#E8F1FB;color:#2F5F8A;display:inline-block;margin-top:3px}
+.pill.off{background:#FFF4D6;color:#8A6A12;display:inline-block;margin-top:3px;font-weight:600}
+.pill.f{background:#FFF1CC;color:#7A5A0E}.pill.v{background:var(--sage-l);color:#3F6B38}
+.mem-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed #EEE9E0;font-size:13px}
+.mem-row:last-child{border-bottom:0}
+.mem-row .sp{flex:1}
+.feat{display:flex;align-items:center;gap:16px;padding:14px 4px;border-bottom:1px solid #F2EEE8}
+.feat:last-child{border-bottom:0}
+.feat .ft{flex:1;min-width:0}.feat .ft b{font-size:14px;display:block;margin-bottom:3px}.feat .ft span{font-size:12.5px;color:var(--muted);line-height:1.55}
+.sw{position:relative;display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;color:var(--ink2);white-space:nowrap}
+.sw input{position:absolute;opacity:0;pointer-events:none}
+.sw i{width:40px;height:23px;border-radius:999px;background:#D9D4CC;position:relative;transition:background .15s}
+.sw i::after{content:"";position:absolute;top:2.5px;left:2.5px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .15s}
+.sw input:checked+i{background:#4E7A5B}.sw input:checked+i::after{transform:translateX(17px)}
+.sw input:focus-visible+i{outline:2px solid var(--ink);outline-offset:2px}
+.tr-head{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12.5px;padding:0 4px 6px}
+.tr-row{align-items:flex-start}.tr-row .ft{flex:0 0 220px}.tr-ctl{flex:1;min-width:0}
+.tr-chips{display:flex;flex-wrap:wrap;gap:6px}
+.tr-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:999px;height:30px;padding:0 12px;font-size:12.5px;color:var(--ink2);cursor:pointer}
+.tr-chip small{color:var(--muted);font-size:11px}.tr-chip input{display:none}
+.tr-who{cursor:default;padding-left:4px;color:var(--ink);font-weight:600}.tr-who img{width:22px;height:22px;border-radius:50%}.tr-ref{margin-top:8px}
+.tr-chip.on{background:var(--sage-l);border-color:#BCD3B4;color:#2F5A2A;font-weight:600}
+.tr-cat{display:flex;gap:10px;align-items:flex-start;margin-bottom:6px}.tr-cat>.muted{flex:0 0 36px;font-size:12px;line-height:30px}
+.tr-sty>.muted{flex-basis:96px}
+.tr-sel{max-width:220px;height:34px}
+.tr-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tr-two textarea{height:auto;padding:8px 10px;line-height:1.5;resize:vertical}
+.tr-foot{display:flex;justify-content:flex-end;align-items:center;gap:12px;padding-top:12px}
+@media (max-width:760px){.tr-row{flex-direction:column;gap:8px}.tr-row .ft{flex:none}.tr-two{grid-template-columns:1fr}}
+</style>
+<script src="/js/i18n.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="ahead">
+    <div class="brand"><a href="/"><img class="hl" src="/brand/lemon-workspace-horizontal.svg" alt="Lemon Workspace"></a><span class="tt">管理后台</span><span class="ver" id="ver" translate="no"></span></div>
+    <a href="/" class="chip muted" style="text-decoration:none">← 返回办公室</a>
+  </div>
+  <div id="app"></div>
+</div>
+<div class="modal-root" id="modalRoot"></div>
+<div class="toast" id="toast"></div>
+<script src="/js/icons.js"></script>
+<script src="/js/ui.js"></script>
+<script src="/js/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,157 @@
+// 桌上足球 e2e：点办公室里的球桌懒加载游戏 → 窄菜单、标签来回切换 → 竖球场单人练习（A/D 移动、W/S 选杆、触屏左右拖、画面在动、音频、积分不变）
+// → 同事对战（邀请卡片、接受、主机同步局面、认输后双方积分结算）。不截图。
+// 用法：node foos.mjs http://127.0.0.1:PORT   （全新的临时数据库）
+import { chromium } from 'playwright';
+import { testServer } from './_server.mjs';
+import { seed } from './seed.mjs';
+const { BASE } = await testServer();
+let fails = 0; const ok = (c, m) => { console.log(c ? '  ✓' : '  ✗', m); if (!c) fails++; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const S = await seed(BASE);
+const { Bruce, Leo, Mia, admin } = S.U, slug = S.o1.slug;
+await admin(`/api/admin/users/${Bruce.me.id}/adjust`, { delta: 400, note: 'e2e' });
+const item = (await Bruce(`/api/o/${slug}/shop`)).items.find(i => i.slug === 'f_foosball');
+ok(item && item.price === 400 && (await Bruce(`/api/o/${slug}/shop/buy`, { itemId: item.id })).me, 'Bruce 用 400 积分添置桌上足球机');
+const pts = async c => (await c('/api/me')).me.points;
+const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+const cookieOf = c => ({ name: c.cookie.split('=')[0], value: c.cookie.split('=').slice(1).join('='), url: BASE });
+async function page(u, locale, vp = { width: 1280, height: 800 }, mobile = false) {
+  const ctx = await b.newContext({ locale, viewport: vp, isMobile: mobile, hasTouch: mobile });
+  await ctx.addCookies([cookieOf(u)]);
+  const p = await ctx.newPage(); p.on('pageerror', e => { console.log('  PAGEERR', e.message); fails++; });
+  await p.goto(`${BASE}/o/${slug}`); await p.waitForSelector('#office .pc-foosball', { timeout: 15000 });
+  return p;
+}
+const clickTable = p => p.$eval('#office .pc-foosball .foos-table', el => el.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+const G = p => p.evaluate(() => { const c = document.querySelector('.fz-canvas'), g = c && c.__foos; return g && { ph: g.ph, ball: { ...g.ball }, score: [...g.score], time: g.time, rods: g.rods.map(r => r.y), pvp: !!g.pvp, w: c.width, h: c.height }; });
+
+console.log('打开游戏（懒加载）');
+const P = await page(Bruce, 'zh-CN');
+ok(await P.evaluate(() => !window.Foos && ![...document.scripts].some(s => /foosball/.test(s.src))), '进办公室时不下载 foosball.js');
+const t = await P.$eval('#office .pc-foosball title', e => e.textContent);
+ok(/桌上足球机/.test(t), `球桌在斜视场景里，悬停提示「${t}」`);
+await clickTable(P);
+await P.waitForSelector('.foos-modal [data-lv]');
+ok(await P.evaluate(() => !!window.Foos), '点球桌后才加载游戏');
+ok(await P.$$eval('.foos-modal [data-lv] b', bs => bs.map(b => b.textContent.trim()).join('/')) === '简单/普通/困难', '单人练习三档难度');
+const mw = await P.$eval('.foos-modal', e => e.getBoundingClientRect().width);
+ok(mw <= 420 && mw >= 300, `菜单是窄卡片（${Math.round(mw)}px 宽）`);
+const fit = await P.$eval('.foos-modal', e => e.scrollWidth <= e.clientWidth + 1);
+ok(fit, '菜单没有横向溢出');
+
+console.log('标签来回切换（回归：点过「同事对战」后「单人练习」点不了）');
+const backToLobby = async () => { await P.click('.fz-bar [data-quit]'); await P.waitForSelector('.foos-modal [data-lv]'); };
+for (let i = 0; i < 3; i++) {
+  await P.click('.foos-modal [data-t="pvp"]');
+  await P.waitForSelector('.foos-modal [data-t="pvp"].on');
+  await P.waitForSelector('.foos-modal .fz-peers, .foos-modal .fz-card h4');
+  ok(!(await P.$('.foos-modal [data-lv]')), `第 ${i + 1} 次：切到「同事对战」`);
+  await sleep(i === 0 ? 50 : 700); // 第一次：同事列表还在加载时就切回去（旧的请求回来也不能把画面改回去）
+  await P.click('.foos-modal [data-t="solo"]');
+  await P.waitForSelector('.foos-modal [data-lv]', { timeout: 3000 }).catch(() => {});
+  await sleep(600);
+  ok(await P.$('.foos-modal [data-t="solo"].on') && await P.$('.foos-modal [data-lv]'), `第 ${i + 1} 次：切回「单人练习」，难度按钮在`);
+  await P.click('.foos-modal [data-lv="easy"]');
+  await P.waitForSelector('.fz-canvas');
+  ok((await G(P)).ph === 'count', `第 ${i + 1} 次：能开始单人练习`);
+  await backToLobby();
+}
+ok(await P.$eval('.foos-modal', e => e.getBoundingClientRect().width) <= 420, '回到菜单后弹窗又是窄卡片');
+
+console.log('单人练习（竖球场）');
+const p0 = await pts(Bruce);
+await P.click('.foos-modal [data-lv="hard"]');
+await P.waitForSelector('.fz-canvas');
+let g = await G(P);
+const cb = await P.$eval('.fz-canvas', c => { const r = c.getBoundingClientRect(), m = c.closest('.foos-modal').getBoundingClientRect(); return { w: r.width, h: r.height, mw: m.width, mb: m.bottom, vh: innerHeight }; });
+ok(g && g.ph === 'count' && !g.pvp && cb.h > cb.w * 1.5 && cb.w >= 300, `竖球场 ${Math.round(cb.w)}×${Math.round(cb.h)}px，开球倒计时`);
+ok(cb.mw <= cb.w + 40 && cb.mb <= cb.vh, `弹窗跟着球场变窄（${Math.round(cb.mw)}px），整个放得下`);
+await P.waitForFunction(() => document.querySelector('.fz-canvas').__foos.ph === 'play', null, { timeout: 6000 });
+const g1 = await G(P); await sleep(700); const g2 = await G(P);
+ok(Math.hypot(g2.ball.x - g1.ball.x, g2.ball.y - g1.ball.y) > 5 && g2.time < g1.time, '球在动、计时在走');
+await P.focus('.fz-canvas');
+const inY = () => P.evaluate(() => document.querySelector('.fz-canvas').__foos.input[0].y);
+const hold = async (key, ms = 300) => { await P.keyboard.down(key); await sleep(ms); await P.keyboard.up(key); };
+await P.evaluate(() => { document.querySelector('.fz-canvas').__foos.input[0].y = 280; });
+let y_ = await inY(); await hold('KeyD'); let y2 = await inY();
+ok(y2 > y_ + 40, `D 键：摇杆往右（${Math.round(y_)} → ${Math.round(y2)}）`);
+y_ = y2; await hold('KeyA', 500); y2 = await inY();
+ok(y2 < y_ - 40, `A 键：摇杆往左（${Math.round(y_)} → ${Math.round(y2)}）`);
+y_ = y2; await hold('ArrowRight'); y2 = await inY();
+ok(y2 > y_ + 40, '→ 键也能往右');
+const act = () => P.evaluate(() => { const g = document.querySelector('.fz-canvas').__foos; const r = g.rods[g.active[0]]; return { i: g.active[0], x: r && r.x, team: r && r.team }; });
+for (let i = 0; i < 5; i++) await P.keyboard.press('KeyS');
+const a0 = await act();
+ok(a0.team === 0 && a0.x === Math.min(...(await P.evaluate(() => document.querySelector('.fz-canvas').__foos.rods.filter(r => r.team === 0).map(r => r.x)))), 'S 连按：选到最后面的守门员杆（到头不再循环）');
+await P.keyboard.press('KeyW'); const a1 = await act();
+ok(a1.team === 0 && a1.x > a0.x, `W：选往前（往对方球门）的一根杆（x ${Math.round(a0.x)} → ${Math.round(a1.x)}）`);
+await P.keyboard.press('ArrowUp'); const a2 = await act();
+ok(a2.x > a1.x, '↑ 也能往前选杆');
+await P.keyboard.press('ArrowDown'); ok((await act()).x === a1.x, '↓ 往后选杆');
+await P.keyboard.press('Space');
+ok(await P.evaluate(() => document.querySelector('.fz-canvas').__foos.input[0].kick > 0), '空格踢球');
+ok(await P.evaluate(() => !document.querySelector('.fz-canvas').__fv.mirror), '单人练习：不镜像（自己的球门在下面）');
+const help = await P.$eval('.fz-help', e => e.textContent);
+ok(/A\/D/.test(help) && /W\/S/.test(help) && !/Q\/E/.test(help), '游戏里的操作说明已更新');
+const au = await P.evaluate(() => { const A = Foos._.A; return { st: A.ctx && A.ctx.state, mus: !!A.mus, on: A.musicOn }; });
+ok(au.st === 'running' && au.mus && au.on, '音频：Web Audio 已启动，背景音乐在放');
+await P.click('.fz-bar [data-au="music"]');
+ok(await P.evaluate(() => !Foos._.A.musicOn && localStorage.getItem('lw_foos_music') !== null), '可以关掉背景音乐（记住设置）');
+await P.click('.fz-bar [data-au="music"]');
+await P.evaluate(() => { const g = document.querySelector('.fz-canvas').__foos; g.score = [2, 0]; g.time = 0.05; });
+await P.waitForSelector('.fz-result', { timeout: 5000 });
+ok(/2\s*:\s*0/.test(await P.$eval('.fz-result', e => e.textContent)), '比赛结束显示结果');
+ok((await pts(Bruce)) === p0, '单人练习：积分不变');
+await P.click('.fz-result [data-back]'); await P.waitForSelector('.foos-modal [data-t="pvp"]');
+
+console.log('手机 · 触屏');
+const M = await page(Mia, 'zh-CN', { width: 390, height: 844 }, true);
+await clickTable(M); await M.waitForSelector('.foos-modal [data-lv]'); await M.click('.foos-modal [data-lv="easy"]'); await M.waitForSelector('.fz-canvas');
+const box = await M.$eval('.fz-canvas', c => { const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+ok(box.w <= 374 && box.w > 300 && box.h > box.w && box.y + box.h <= 844, `手机上竖球场适配屏幕（${Math.round(box.w)}×${Math.round(box.h)}px）`);
+await M.waitForFunction(() => document.querySelector('.fz-canvas').__foos.ph === 'play', null, { timeout: 6000 });
+const cdp = await M.context().newCDPSession(M), tp = (type, x) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: box.y + box.h / 2 }] });
+const y0 = await M.evaluate(() => document.querySelector('.fz-canvas').__foos.input[0].y);
+await tp('touchStart', box.x + box.w * 0.3); for (let i = 1; i <= 6; i++) { await tp('touchMove', box.x + box.w * (0.3 + i * 0.08)); await sleep(30); } await tp('touchEnd');
+const y1 = await M.evaluate(() => document.querySelector('.fz-canvas').__foos.input[0].y);
+ok(y1 - y0 > 40, `手指往右拖：摇杆往右（${Math.round(y0)} → ${Math.round(y1)}）`);
+await M.context().close();
+
+console.log('同事对战');
+const L = await page(Leo, 'en-US');
+const lb = await pts(Leo), bb = await pts(Bruce);
+await P.click('.foos-modal [data-t="pvp"]');
+await P.waitForSelector(`.foos-modal [data-ch="${Leo.me.id}"]`);
+await P.click(`.foos-modal [data-ch="${Leo.me.id}"]`);
+await L.waitForSelector('.fz-invite [data-ok]', { timeout: 5000 });
+const inv = await L.$eval('.fz-invite', e => e.textContent);
+ok(/challenged you/.test(inv) && /Bruce/.test(inv) && !/[\u4e00-\u9fff]/.test(inv), `英文界面：邀请卡片「${inv.replace(/\s+/g, ' ').trim().slice(0, 60)}」`);
+await L.click(".fz-invite [data-ok]");
+await P.waitForFunction(() => { const c = document.querySelector('.fz-canvas'); return c && c.__foos && c.__foos.pvp; }, null, { timeout: 6000 });
+await L.waitForFunction(() => { const c = document.querySelector('.fz-canvas'); return c && c.__foos && c.__foos.pvp; }, null, { timeout: 6000 });
+ok((await pts(Bruce)) === bb - 1 && (await pts(Leo)) === lb - 1, '接受后双方各押 1 积分');
+await P.waitForFunction(() => document.querySelector('.fz-canvas').__foos.ph === 'play', null, { timeout: 8000 });
+await sleep(1500);
+const [h, gu] = await Promise.all([G(P), G(L)]);
+ok(gu.ph === 'play' && Math.hypot(h.ball.x - gu.ball.x, h.ball.y - gu.ball.y) < 120, `对手画面跟主机同步（球位置差 ${Math.round(Math.hypot(h.ball.x - gu.ball.x, h.ball.y - gu.ball.y))}）`);
+const hud = await L.$eval('.fz-bar', e => e.textContent);
+ok(/Forfeit/.test(hud) && !/认输/.test(hud), '对手英文界面：有「Forfeit」按钮');
+ok(await L.evaluate(() => document.querySelector('.fz-canvas').__fv.mirror) && !(await P.evaluate(() => document.querySelector('.fz-canvas').__fv.mirror)), '对手画面镜像（自己的球门也在下面），主机不镜像');
+// 对手是镜像的：按 D（画面往右）= 内部坐标往小走；主机收到后对手的杆也跟着动
+await L.evaluate(() => { document.querySelector('.fz-canvas').__foos.input[1].y = 300; }); await L.focus('.fz-canvas');
+await L.keyboard.down('KeyD'); await sleep(300); await L.keyboard.up('KeyD');
+const gy = await L.evaluate(() => document.querySelector('.fz-canvas').__foos.input[1].y);
+ok(gy < 260, `对手按 D：镜像后摇杆往画面右边（内部 300 → ${Math.round(gy)}）`);
+await sleep(400);
+const hy = await P.evaluate(() => document.querySelector('.fz-canvas').__foos.input[1].y);
+ok(Math.abs(hy - gy) < 30, `主机收到对手的操作（${Math.round(hy)}）`);
+await L.click('.fz-bar [data-quit]');
+await L.waitForSelector('.ui-ok'); await L.click('.ui-ok');
+await Promise.all([P.waitForSelector('.fz-result', { timeout: 6000 }), L.waitForSelector('.fz-result', { timeout: 6000 })]);
+ok(/你赢了/.test(await P.$eval('.fz-result', e => e.textContent)), '主机看到「你赢了！」');
+ok((await pts(Bruce)) === bb + 1 && (await pts(Leo)) === lb - 1, 'Leo 认输：Bruce +1，Leo −1');
+const top = await P.evaluate(() => state.me.points).catch(() => null);
+ok(top === null || top === bb + 1, '主机页面积分同步');
+await b.close();
+console.log(fails ? `\n✗ ${fails} 项失败` : '\n全部通过');
+process.exit(fails ? 1 : 0);

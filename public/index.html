@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#26352D">
+<meta name="format-detection" content="telephone=no">
+<title>Lemon Workspace · 远程办公室</title>
+<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="/favicon.ico">
+<link rel="apple-touch-icon" href="/brand/apple-touch-icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<script>
+// 首屏接口提前发：不等 app.js 下载、执行完（弱网下能省掉一到两个往返）；app.js 的 api() 直接用这里的结果，只用一次
+(function () {
+  try {
+    var B = self.__boot = {}, p = location.pathname, m = /^\/o\/([a-z0-9]+)/i.exec(p);
+    var get = function (u) { return fetch(u, { headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin' }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, d: d }; }); }); };
+    if (m) {
+      var o = '/api/o/' + m[1].toLowerCase(), first = B[o + '/'] = get(o + '/');
+      // 办公室数据回来、确认能看之后，成员和商店并行请求（未登录 / 旁观者不发多余的请求）
+      var then = function (sub, okRole) { B[o + sub] = first.then(function (x) { return x.ok && okRole(x.d.office && x.d.office.role) ? get(o + sub) : null; }, function () { return null; }); };
+      then('/members', function () { return true; });
+      then('/shop', function (r) { return r !== 'viewer'; });
+    } else if (p === '/' || p === '/forgot' || p === '/reset' || /^\/join\//.test(p)) B['/api/me'] = get('/api/me');
+  } catch (e) { /* 老浏览器：app.js 自己请求 */ }
+})();
+</script>
+<link rel="stylesheet" href="/css/app.css">
+<script src="/js/i18n.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <a class="logo" href="/" title="Lemon Workspace"><img src="/brand/lemon-workspace-icon.svg" alt="Lemon Workspace"></a>
+    <div class="brand-text"><div class="site-name" id="siteName"><b>Lemon</b> Workspace</div><div class="sub" id="todayLabel"></div></div>
+    <button class="office-switch" id="officeSwitch" hidden></button>
+  </div>
+  <nav class="nav-tabs" id="navTabs">
+    <button data-tab="office" class="on">办公室</button>
+    <button data-tab="mywork">我的工作</button>
+    <button data-tab="plaza">广场</button>
+  </nav>
+  <div class="actions" id="actions"></div>
+  <button class="menu-btn" id="menuBtn" aria-label="菜单" hidden><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+</header>
+<div class="frozen-bar" id="frozenBar" hidden></div>
+
+<section class="landing" id="landing" hidden></section>
+<section class="page lobby" id="lobby" hidden></section>
+
+<main class="stage" id="officeView">
+  <div class="office-wrap"><svg id="office" class="office" xmlns="http://www.w3.org/2000/svg"></svg><svg id="deskView" class="desk-view" xmlns="http://www.w3.org/2000/svg" hidden></svg></div>
+  <div class="legend" id="legend"></div>
+  <div class="voice-dock" id="voiceDock"></div>
+  <div class="view-ctl" id="viewCtl" hidden></div>
+  <div class="zoom-ctl" id="zoomCtl" hidden><button data-z="1" aria-label="放大">＋</button><button data-z="-1" aria-label="缩小">－</button><button data-z="0" aria-label="适应屏幕">⤢</button></div>
+  <aside class="chat-col" id="chatCol" aria-label="办公室聊天" hidden>
+    <div class="chat-h"><b>聊天</b><span class="chat-sub" id="chatSub"></span><button class="chat-x" id="chatClose" type="button" aria-label="收起聊天" title="收起聊天"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div>
+    <div class="chat-list" id="chatList" role="log" aria-live="polite"></div>
+    <button class="chat-new" id="chatNew" type="button" hidden>↓ 新消息</button>
+    <form class="chat-f" id="chatForm" autocomplete="off"><input id="chatIn" maxlength="200" placeholder="说点什么…" enterkeyhint="send" aria-label="消息"><button class="chat-send" type="submit">发送</button></form>
+  </aside>
+  <button class="chat-tab" id="chatTab" type="button" aria-label="打开聊天" title="打开聊天" aria-expanded="false" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a7.5 7.5 0 0 1-10.9 6.7L4 20l1.4-4.2A7.5 7.5 0 1 1 20 12z"/></svg><i class="cb" id="chatBadge" hidden></i></button>
+</main>
+
+<section class="page mywork" id="myworkView" hidden>
+  <div class="gantt-head mw-head">
+    <div>
+      <div class="gantt-title" id="mwTitle">我的工作</div>
+      <div class="sub" id="mwSub">只显示你自己的安排</div>
+    </div>
+    <div class="mw-tabs" id="mwTabs" role="tablist" aria-label="视图" hidden></div>
+    <div class="date-switch" id="mwDateNav">
+      <button class="ghost" data-mshift="-1">‹ 上个月</button>
+      <button class="ghost" data-mshift="0">本月</button>
+      <button class="ghost" data-mshift="1">下个月 ›</button>
+      <span class="date-pick" id="mwMonthLabel"></span>
+    </div>
+    <div class="date-switch" id="timeNav" hidden>
+      <button class="ghost" data-tshift="-7">‹ 上周</button>
+      <button class="ghost" data-tshift="0">本周</button>
+      <button class="ghost" data-tshift="7">下周 ›</button>
+      <span class="date-pick" id="timeLabel"></span>
+    </div>
+    <div class="date-switch" id="wkNav" hidden>
+      <button class="ghost" data-wshift="-7">‹ 往前一周</button>
+      <button class="ghost" data-wshift="0">今天</button>
+      <button class="ghost" data-wshift="7">往后一周 ›</button>
+      <span class="date-pick" id="wkLabel"></span>
+    </div>
+  </div>
+  <div class="gantt-body" id="mywork"></div>
+</section>
+
+<section class="page plaza" id="plazaView" hidden></section>
+
+<button class="gantt-toggle" id="ganttToggle" title="查看工作进度" aria-label="查看工作进度">
+  <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</button>
+
+<section class="gantt-panel" id="ganttPanel" aria-hidden="true">
+  <div class="gantt-head">
+    <div>
+      <div class="gantt-title">工作进度</div>
+      <div class="sub" id="ganttSub">每个人今天在做什么</div>
+    </div>
+    <div class="date-switch">
+      <button class="ghost" data-shift="-1">‹ 前一天</button>
+      <button class="ghost today-btn" data-shift="0">今天</button>
+      <button class="ghost" data-shift="1">后一天 ›</button>
+      <label class="date-pick"><span id="ganttDateLabel"></span><input type="date" id="ganttDate"></label>
+    </div>
+  </div>
+  <div class="gantt-body" id="gantt"></div>
+</section>
+
+<div class="modal-root" id="modalRoot"></div>
+<div class="toast" id="toast"></div>
+
+<!-- defer：按顺序执行、不阻塞解析。desk.js / invite.js（含二维码库）/ logo.js 由 app.js 第一次用到时再加载 -->
+<script defer src="/js/icons.js"></script>
+<script defer src="/js/scenes.js"></script>
+<script defer src="/js/geo.js"></script>
+<script defer src="/js/office.js"></script>
+<script defer src="/js/people.js"></script>
+<script defer src="/js/audio.js"></script>
+<script defer src="/js/voice.js"></script>
+<script defer src="/js/ui.js"></script>
+<script defer src="/js/work.js"></script>
+<script defer src="/js/app.js"></script>
+</body>
+</html>
