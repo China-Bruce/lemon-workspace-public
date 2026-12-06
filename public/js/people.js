@@ -135,8 +135,8 @@
     let top = y - 12;
     const stt = STATUS[p.status];
     if (stt) {
-      const w = textW(stt.t) * 0.9 + 18;
-      s += `<g class="status"><rect x="${f1(ax - w / 2)}" y="${f1(top - 21)}" width="${f1(w)}" height="18" rx="9" fill="${stt.c}"/><text x="${f1(ax)}" y="${f1(top - 8)}" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">${stt.t}</text></g>`;
+      const sl = (window.I18N && I18N.t) ? I18N.t(stt.t) : stt.t, w = textW(sl) * 0.9 + 18; // 先翻译再量宽，英文标签（如 In a meeting）才不会被截断
+      s += `<g class="status"><rect x="${f1(ax - w / 2)}" y="${f1(top - 21)}" width="${f1(w)}" height="18" rx="9" fill="${stt.c}"/><text x="${f1(ax)}" y="${f1(top - 8)}" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">${sl}</text></g>`;
       top -= 22;
     }
     const a = ev.act || (ev.mode === 'walk' && ev.heading ? null : null);

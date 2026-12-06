@@ -1,6 +1,6 @@
 {
   "name": "lemon-workspace",
-  "version": "0.0.26",
+  "version": "0.0.27",
   "description": "Lemon Workspace · 2.5D 远程办公室（多办公室 + 语音）",
   "main": "server.js",
   "scripts": {

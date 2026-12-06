@@ -377,15 +377,15 @@
 
   // ---------------- 界面 ----------------
   // 菜单 = 一张窄卡片（不用宽弹窗）；对局时弹窗宽度跟着竖球场走（sizeCanvas 里按窗口高度算）
-  const CSS = `.foos-modal{width:min(392px,calc(100vw - 16px))!important;padding:20px 20px 16px!important;transition:opacity .22s ease,transform .22s ease}
+  const CSS = `.foos-modal{width:min(392px,calc(100vw - 16px))!important;padding:20px 20px 16px!important}
 .foos-modal h3{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:17px}
 .foos-modal .tabs{margin-bottom:12px}
 .fz-lobby{display:grid;gap:10px}.fz-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .fz-card{border:1px solid var(--line,#E8E2D8);border-radius:14px;padding:12px 14px;background:#FFFDF8}
 .fz-card h4{margin:0 0 4px;font-size:14px}.fz-card p{margin:0 0 10px;color:var(--muted,#8A8178);font-size:12px;line-height:1.55}
 .fz-lvs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.fz-lv{display:grid;justify-items:center;gap:5px;padding:10px 4px 9px;border:1px solid var(--line,#E8E2D8);border-radius:12px;background:#fff;color:var(--ink,#2A2420);font:inherit;cursor:pointer;transition:border-color .15s,background .15s}
-.fz-lv:hover,.fz-lv:focus-visible{border-color:var(--lemon,#F2BC2C);background:var(--lemon-l,#FFF4D1)}.fz-lv.rec{border-color:var(--lemon,#F2BC2C)}
+.fz-lv{display:grid;justify-items:center;gap:5px;padding:10px 4px 9px;border:1px solid var(--line,#E8E2D8);border-radius:12px;background:#fff;color:var(--ink,#2A2420);font:inherit;cursor:pointer;transition:border-color .15s ease,background-color .15s ease,transform var(--t-press,.14s) var(--ease-out,ease)}
+.fz-lv:focus-visible{border-color:var(--lemon,#F2BC2C);background:var(--lemon-l,#FFF4D1)}@media (hover:hover) and (pointer:fine){.fz-lv:hover{border-color:var(--lemon,#F2BC2C);background:var(--lemon-l,#FFF4D1)}}.fz-lv:active{transform:scale(.97)}.fz-lv.rec{border-color:var(--lemon,#F2BC2C)}
 .fz-lv b{font-size:14px;font-weight:700}.fz-lv small{font-size:11px;color:var(--muted,#8A8178);line-height:1.3;text-align:center}
 .fz-dots{display:flex;gap:3px}.fz-dots i{width:6px;height:6px;border-radius:50%;background:#E4DDD2}.fz-dots i.on{background:var(--accent,#26352D)}
 .fz-peers{display:grid;gap:6px;max-height:186px;overflow:auto}.fz-peer{display:flex;align-items:center;gap:9px;padding:5px 6px 5px 10px;border-radius:10px;background:#F7F3EC}

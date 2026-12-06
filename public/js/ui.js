@@ -80,7 +80,7 @@
       $('.ui-back').onclick = () => { if (kind !== 'alert') finish(cancelVal); else { $('.ui-dlg').classList.remove('nudge'); void $('.ui-dlg').offsetWidth; $('.ui-dlg').classList.add('nudge'); } };
       if (inp) inp.oninput = () => { $('.ui-err').textContent = ''; };
       document.addEventListener('keydown', key, true);
-      r.appendChild(wrap);
+      r.appendChild(wrap); void wrap.offsetWidth;
       requestAnimationFrame(() => {
         wrap.classList.add('show');
         if (inp) { inp.focus(); inp.select(); } else (o.danger && $('.ui-cancel') ? $('.ui-cancel') : $('.ui-ok')).focus({ preventScroll: true });

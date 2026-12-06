@@ -40,8 +40,12 @@ for (const [vpName, vp] of [['桌面 1280', DESK], ['手机 390', MOB]]) for (co
     await p.evaluate(() => Voice.leave()); await p.waitForFunction(() => !Voice.snapshot().joined); await hide(p); await sleep(300);
   }
   // 语音栏不可见（比如没有场景）时，提示条回到 CSS 里的默认位置
-  const def = await p.evaluate(async () => { const d = document.querySelector('#voiceDock'); d.hidden = true; document.querySelector('#toast').classList.add('show'); dispatchEvent(new Event('resize')); await new Promise(r => setTimeout(r, 50)); const v = document.querySelector('#toast').style.bottom; d.hidden = false; dispatchEvent(new Event('resize')); return v; });
+  // v0.27：提示条还会避开右下角的「视角 / 缩放」按钮，所以这里连它们一起藏起来，只测「语音栏不可见 → 默认位置」
+  const def = await p.evaluate(async () => { const d = document.querySelector('#voiceDock'), ctl = ['#viewCtl', '#zoomCtl'].map(s => document.querySelector(s)), was = ctl.map(c => c.hidden); d.hidden = true; ctl.forEach(c => { c.hidden = true; }); document.querySelector('#toast').classList.add('show'); dispatchEvent(new Event('resize')); await new Promise(r => setTimeout(r, 50)); const v = document.querySelector('#toast').style.bottom; d.hidden = false; ctl.forEach((c, i) => { c.hidden = was[i]; }); dispatchEvent(new Event('resize')); return v; });
   ok(def === '', '语音栏不可见时提示条回到默认位置');
+  // v0.27：提示条横向碰到「视角 / 缩放」按钮时往上抬，不压在按钮上（语音栏藏起来，单看这组按钮）
+  const vc = await p.evaluate(async () => { const t = document.querySelector('#toast'), d = document.querySelector('#voiceDock'); d.hidden = true; t.textContent = '这是一条很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长的提示，用来碰到右下角的按钮'; t.classList.add('show'); dispatchEvent(new Event('resize')); await new Promise(r => setTimeout(r, 450)); const a = t.getBoundingClientRect(), hit = ['#viewCtl', '#zoomCtl'].map(s => document.querySelector(s)).filter(c => c && c.getClientRects().length).some(c => { const r = c.getBoundingClientRect(); return !(a.bottom <= r.top || r.bottom <= a.top || a.right <= r.left || r.right <= a.left); }); t.classList.remove('show'); d.hidden = false; dispatchEvent(new Event('resize')); return hit; });
+  ok(vc === false, '提示条不压住右下角的视角 / 缩放按钮');
   // 别的提示：在没有工位的办公室点「桌面」
   await p.goto(`${BASE}/o/${S.o2.slug}`); await p.waitForSelector('#vJoin');
   await p.click('#vJoin'); await p.waitForFunction(() => Voice.snapshot().joined && Voice.snapshot().mic !== 'pending', null, { timeout: 8000 });

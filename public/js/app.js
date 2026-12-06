@@ -80,7 +80,7 @@
     return data;
   }
   const oapi = (p, opts) => api(`/api/o/${SLUG}${p}`, opts);
-  let toastT;
+  let toastT, claimHintOn = false;
   function toast(msg) { const t = $('#toast'); t.textContent = msg; placeToast(); t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2400); }
   // 提示条永远浮在底部语音条上方（留 12px 空隙）：语音条可见时按它的实际高度算，不可见就用 CSS 里的默认位置
   function placeToast() {
@@ -93,6 +93,14 @@
       const r = d.getBoundingClientRect(), need = Math.ceil(innerHeight - r.top + 12);
       if (r.height && r.top < innerHeight && need > base) want = need + 'px';
     }
+    // 右下角的「视图 / 缩放」按钮：提示条横向碰到它们时也往上抬，不压在按钮上
+    const tr = t.getBoundingClientRect();
+    ['#viewCtl', '#zoomCtl'].forEach(sel => {
+      const c = $(sel); if (!c || !c.getClientRects().length) return;
+      const r = c.getBoundingClientRect(); if (!r.height || r.top >= innerHeight || r.top < innerHeight / 2 || r.bottom <= tr.top || r.right <= tr.left || r.left >= tr.right) return; // 只管底部那组按钮、且和提示条真的有重叠
+      const need = Math.ceil(innerHeight - r.top + 12);
+      if (need > base && need > (parseFloat(want) || 0)) want = need + 'px';
+    });
     t.style.bottom = prev; void t.offsetWidth; t.style.transition = ''; t.style.bottom = want;
   }
   if (window.ResizeObserver) new ResizeObserver(() => $('#toast').classList.contains('show') && placeToast()).observe($('#voiceDock'));
@@ -103,8 +111,10 @@
     const root = $('#modalRoot');
     root.innerHTML = `<div class="backdrop"></div><div class="modal ${wide ? 'wide' : ''}"><button class="close" aria-label="关闭">×</button>${html}</div>`;
     const m = root.querySelector('.modal'), b = root.querySelector('.backdrop');
+    if (claimHintOn) { claimHintOn = false; $('#toast').classList.remove('show'); } // 「去商店领积分」的提示别盖在刚打开的窗口上
+    void m.offsetWidth; // 先让浏览器算一次「关着」的样式，加 .show 时才会走过渡（配合 CSS 的 @starting-style）
     requestAnimationFrame(() => { b.classList.add('show'); m.classList.add('show'); });
-    const close = () => { b.classList.remove('show'); m.classList.remove('show'); setTimeout(() => { if (root.contains(m)) root.innerHTML = ''; }, 200); };
+    const close = () => { b.classList.remove('show'); m.classList.remove('show'); setTimeout(() => { if (root.contains(m)) root.innerHTML = ''; }, 140); }; // 关得比开得快：.12s
     b.onclick = close; m.querySelector('.close').onclick = close;
     UI.stickyFoot(m);
     onMount && onMount(m, close);
@@ -574,10 +584,38 @@
   const narrowScreen = () => !!(window.matchMedia && matchMedia('(max-width:760px)').matches);
   const chatKey = () => 'lw_chat:' + (state.me ? state.me.id : 0);
   let chatOpen = false, chatOn = false, chatReady = false;
+  // 展开 / 收起聊天栏的动画（FLIP）：版面一步切到最终状态，再用 translate / scale 把办公室和浮动控件从「旧位置」滑到「新位置」。
+  // 只动合成层属性，不再逐帧改 padding / width / left / right（那样每一帧都要整页重排，低端手机会卡）。
+  // 办公室是缩放 + 平移（SVG 等比缩放，所以画面不会变形）；不支持 translate/scale 属性或「减少动态」时，直接一步到位。
+  let flipT = 0;
+  function chatFlip(mutate) {
+    const ok = !narrowScreen() && !reducedMotion() && window.CSS && CSS.supports && CSS.supports('translate', '1px') && CSS.supports('scale', '1');
+    const stage = $('#officeView'), wrap = $('.office-wrap');
+    const svg = [$('#office'), $('#deskView')].find(e => e && !e.hidden && e.getClientRects().length);
+    if (!ok || !stage || stage.hidden || !wrap || !svg || !stage.getClientRects().length) return mutate();
+    const els = ['#viewCtl', '#zoomCtl', '#voiceDock', '#legend', '#trialBar'].map(sel => $(sel)).filter(e => e && e.getClientRects().length);
+    const before = els.map(e => e.getBoundingClientRect()), m0 = svg.getScreenCTM();
+    clearTimeout(flipT);
+    [wrap, ...els].forEach(e => { e.style.transition = 'none'; e.style.translate = ''; e.style.scale = ''; });
+    mutate();
+    const m1 = svg.getScreenCTM(), w1 = wrap.getBoundingClientRect(), moved = [];
+    if (m0 && m1 && m1.a > 0) {
+      const sc = m0.a / m1.a, tx = m0.e - m1.e * sc - w1.left * (1 - sc), ty = m0.f - m1.f * sc - w1.top * (1 - sc);
+      if (Math.abs(sc - 1) > 0.002 || Math.abs(tx) > 0.5 || Math.abs(ty) > 0.5) { wrap.style.transformOrigin = '0 0'; wrap.style.translate = `${tx}px ${ty}px`; wrap.style.scale = String(sc); moved.push(wrap); }
+    }
+    els.forEach((e, i) => {
+      const r = e.getBoundingClientRect(), dx = before[i].left - r.left, dy = before[i].top - r.top;
+      if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) { e.style.translate = `${dx}px ${dy}px`; moved.push(e); }
+    });
+    void stage.offsetWidth; // 把「旧位置」这一帧定下来，下面清掉才会滑过去
+    const tr = 'translate .24s var(--ease-out), scale .24s var(--ease-out)';
+    moved.forEach(e => { e.style.transition = tr; e.style.translate = ''; e.style.scale = ''; });
+    flipT = setTimeout(() => [wrap, ...els].forEach(e => { e.style.transition = ''; e.style.transformOrigin = ''; e.style.translate = ''; e.style.scale = ''; }), 300);
+  }
   function chatSetOpen(open, save) {
     chatOpen = !!open && chatOn;
-    $('#officeView').classList.toggle('chat-open', chatOpen);
-    document.body.classList.toggle('chat-open', chatOpen);
+    const apply = () => { $('#officeView').classList.toggle('chat-open', chatOpen); document.body.classList.toggle('chat-open', chatOpen); };
+    if (save) chatFlip(apply); else apply();
     const tab = $('#chatTab'), tip = I18N.t(chatOpen ? '收起聊天' : '打开聊天'); tab.setAttribute('aria-expanded', String(chatOpen)); tab.title = tip; tab.setAttribute('aria-label', tip);
     if (save && chatOn && !narrowScreen()) { try { localStorage.setItem(chatKey(), chatOpen ? '1' : '0'); } catch (e) { /* 隐私模式 */ } }
     if (window.Chat && chatReady) Chat.setOpen(chatOpen);
@@ -1304,7 +1342,7 @@
   // ---------- 顶部 Tab：办公室 / 我的工作 ----------
   function setTab(t) {
     if (t === 'office' && !SLUG) { location.href = '/'; return; } // 大厅里点「办公室」：回到上次的办公室 / 大厅
-    tab = t;
+    tab = t; document.body.classList.toggle('off-office-tab', t !== 'office'); // 体验条只属于办公室页（CSS 里据此隐藏）；不用 data-* 属性：点击委托里的 closest('[data-tab]') 会误命中 body
     Object.entries(TABS).forEach(([k, id]) => { $('#' + id).hidden = t !== k; });
     if (!SLUG && $('#lobby')) $('#lobby').hidden = true; // 大厅里切到「我的工作 / 广场」：先把大厅卡片收起来
     if (t !== 'office' && panel.classList.contains('open')) toggle.click();
@@ -2354,7 +2392,7 @@
     musicItems = shop ? shop.items.filter(i => i.category === 'music' && i.owned) : [];
     chatSetup();
     renderTop(); renderOffice(); renderDock(); renderFrozen(); applySpectate(first); musicBoot();
-    if (full && first && !state.me.checkedInToday && !sessionStorage.getItem('ckHint')) { sessionStorage.setItem('ckHint', 1); setTimeout(() => toast(`今天还没领积分，打开「商店」即可领取 +${state.config.checkinPoints}`), 600); }
+    if (full && first && !state.me.checkedInToday && !sessionStorage.getItem('ckHint')) { sessionStorage.setItem('ckHint', 1); setTimeout(() => { if (document.querySelector('#modalRoot .modal, .ui-dlg-wrap')) return; toast(`今天还没领积分，打开「商店」即可领取 +${state.config.checkinPoints}`); claimHintOn = true; setTimeout(() => { claimHintOn = false; }, 2600); }, 600); }
     if (panel.classList.contains('open')) loadGantt();
     if (tab === 'mywork') loadMyWork();
   }

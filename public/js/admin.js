@@ -22,6 +22,7 @@
     const root = $('#modalRoot');
     root.innerHTML = `<div class="backdrop"></div><div class="modal wide"><button class="close">×</button>${html}</div>`;
     const m = root.querySelector('.modal'), b = root.querySelector('.backdrop');
+    void m.offsetWidth;
     requestAnimationFrame(() => { b.classList.add('show'); m.classList.add('show'); });
     const close = () => { root.innerHTML = ''; };
     b.onclick = close; m.querySelector('.close').onclick = close;
