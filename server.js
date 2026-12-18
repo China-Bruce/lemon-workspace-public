@@ -892,11 +892,11 @@ function buyPersonal(uid, item) {
   })();
   live.userChanged(uid); // 个人装饰：他所在的每个办公室都要刷新
 }
-// 同一类别只摆放一件
+// 同一类别只摆放一件；宠物例外（v0.28）：可以同时放出多只，各自单独收起 / 放出
 function equip(userId, itemId, on) {
   const item = db.prepare('SELECT category FROM items WHERE id = ?').get(itemId);
   if (on) {
-    db.prepare(`UPDATE inventory SET equipped = 0 WHERE user_id = ? AND item_id IN (SELECT id FROM items WHERE category = ?)`).run(userId, item.category);
+    if (item.category !== 'pet') db.prepare(`UPDATE inventory SET equipped = 0 WHERE user_id = ? AND item_id IN (SELECT id FROM items WHERE category = ?)`).run(userId, item.category);
     db.prepare('INSERT INTO inventory (user_id, item_id, equipped) VALUES (?,?,1) ON CONFLICT(user_id, item_id) DO UPDATE SET equipped = 1').run(userId, itemId);
   } else {
     db.prepare('UPDATE inventory SET equipped = 0 WHERE user_id = ? AND item_id = ?').run(userId, itemId);

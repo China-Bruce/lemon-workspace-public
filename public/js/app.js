@@ -1028,7 +1028,7 @@
     let cat = typeof startCat === 'string' && CAT[startCat] ? startCat : 'facility';
     const DESC = {
       facility: () => `公共设施只属于「${state.office.name}」，每件只需一人购买，本办公室的同事都能使用。`,
-      pet: () => '宠物跟着你走：放出来后它会在办公室的空地上溜达，大家都看得到。可以给它起个名字。',
+      pet: () => '宠物跟着你走：放出来后它们会在办公室的空地上溜达，大家都看得到，多只可以一起放出来。可以给它们起名字。',
       mine: () => '你兑换过的物品，以及你为本办公室添置的设施。',
     };
     const draw = (items, m) => {

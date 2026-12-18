@@ -6,9 +6,9 @@
 //   飞行用 requestAnimationFrame，歇着时只偶尔刷新；标签页隐藏时时钟停住，回来接着飞；系统开了「减少动态效果」就一直停在栖木上。
 (function (root) {
   const SLOT = 16000, WALK_MAX = 11000, FPS = 50;
-  const SPEED = { pet_turtle: 0.2, pet_hamster: 0.45, pet_parrot: 0.38, pet_rabbit: 0.62, pet_corgi: 0.6 }, DEF_SPEED = 0.55;
-  const NAMES = { pet_cat: '橘猫', pet_dog: '小金毛', pet_rabbit: '垂耳兔', pet_hamster: '仓鼠', pet_corgi: '柯基', pet_shiba: '柴犬', pet_parrot: '金刚鹦鹉', pet_turtle: '小乌龟' };
-  const SIZE = { pet_hamster: 0.72, pet_turtle: 0.85, pet_parrot: 0.85, pet_rabbit: 0.9 }; // 相对大小（猫狗 = 1）
+  const SPEED = { pet_turtle: 0.2, pet_hedgehog: 0.24, pet_penguin: 0.32, pet_panda: 0.42, pet_hamster: 0.45, pet_parrot: 0.38, pet_rabbit: 0.62, pet_corgi: 0.6, pet_fox: 0.58 }, DEF_SPEED = 0.55;
+  const NAMES = { pet_cat: '橘猫', pet_dog: '小金毛', pet_rabbit: '垂耳兔', pet_hamster: '仓鼠', pet_corgi: '柯基', pet_shiba: '柴犬', pet_parrot: '金刚鹦鹉', pet_turtle: '小乌龟', pet_fox: '小狐狸', pet_hedgehog: '小刺猬', pet_penguin: '小企鹅', pet_panda: '小熊猫' };
+  const SIZE = { pet_hamster: 0.72, pet_hedgehog: 0.7, pet_turtle: 0.85, pet_parrot: 0.85, pet_penguin: 0.86, pet_rabbit: 0.9, pet_panda: 0.95 }; // 相对大小（猫狗 = 1）
   const FLY_MIN = 3000, FLY_MAX = 6000, REST_MIN = 4000, REST_MAX = 12000;
   const FLY_Z0 = 1.75, FLY_Z1 = 2.35, PERCH_M = 0.22, CEIL = 2.55;
   const hash = (...a) => {
@@ -165,8 +165,9 @@
   const list = state => {
     const out = [];
     (state.desks || []).forEach((d, idx) => {
-      const p = d.user && (d.decor || []).find(x => x.category === 'pet');
-      if (p) out.push({ seed: d.user.id + ':' + (p.id || p.slug), slug: p.slug, name: p.name || '', owner: d.user.nick || d.user.username, uid: d.user.id, seat: idx });
+      // v0.28：一个人可以同时放出多只宠物
+      if (!d.user) return;
+      (d.decor || []).filter(x => x.category === 'pet').forEach(p => out.push({ seed: d.user.id + ':' + (p.id || p.slug), slug: p.slug, name: p.name || '', owner: d.user.nick || d.user.username, uid: d.user.id, seat: idx }));
     });
     return out;
   };
@@ -197,8 +198,14 @@
     const sy = s.mode === 'sit' ? 0.86 : 1, sx = s.mode === 'sit' ? 1.06 : 1;
     const pb = g.firstChild, im = pb.lastChild, sh = pb.firstChild;
     im.setAttribute('transform', `translate(0,${f1(-bob)}) rotate(${f1(rot)} 0 ${f1(-g._sz * 0.3)}) scale(${flip ? -sx : sx},${sy})`);
-    const wing = g.querySelector('.pwing'), fold = g.querySelector('.pfold');
-    if (wing) { wing.setAttribute('transform', flying ? `rotate(${f1(12 - 50 * (0.5 + 0.5 * Math.sin(ph)))} 24 42)` : ''); wing.setAttribute('opacity', flying ? '1' : '0'); }
+    // 鹦鹉：飞的时候左右两只翅膀都展开、一起扇（近侧翅膀 pwing + 远侧翅膀 pfar）；停着时收起翅膀（pfold）
+    const wing = g.querySelector('.pwing'), far = g.querySelector('.pfar'), fold = g.querySelector('.pfold');
+    if (wing) {
+      const w = Math.sin(ph * 1.35);
+      wing.setAttribute('transform', flying ? `rotate(${f1(-4 - 22 * w)} 27 41)` : '');
+      wing.setAttribute('opacity', flying ? '1' : '0');
+      if (far) { far.setAttribute('transform', flying ? `rotate(${f1(4 + 20 * w)} 30 40)` : ''); far.setAttribute('opacity', flying ? '1' : '0'); }
+    }
     if (fold) fold.setAttribute('opacity', flying ? '0' : '1');
     if (ground && s.z) {
       const k0 = k || 1, dx = (ground.gx - ground.sx) / k0, dy = (ground.gy - ground.sy) / k0;
@@ -341,6 +348,36 @@
     schedule(0);
     return ps.length;
   }
+  // v0.28：多只宠物同时放出来后，地上的宠物可能走到同一个点。画之前把靠得太近的地上宠物轻轻推开（只改画面位置，不改路线），
+  //   推开后仍要站在可走的地方（不进工位 / 墙 / 家具）；推不开就不推。按种子排序处理，所有人看到的结果一样。
+  const GAP = 0.78;
+  const freeAt = (geo, x, y) => (geo.grid && geo.grid.ok ? geo.grid.ok(x, y) && geo.grid.ok(x + 0.15, y) && geo.grid.ok(x - 0.15, y) && geo.grid.ok(x, y + 0.15) && geo.grid.ok(x, y - 0.15) : true);
+  function spread(geo, ps, ss) {
+    const idx = ps.map((p, i) => i).filter(i => ss[i] && ps[i].slug !== 'pet_parrot').sort((a, b) => (ps[a].seed < ps[b].seed ? -1 : 1));
+    if (idx.length < 2) return ss;
+    const pos = idx.map(i => ({ x: ss[i].x, y: ss[i].y }));
+    for (let it = 0; it < 6; it++) for (let a = 0; a < idx.length; a++) for (let b = a + 1; b < idx.length; b++) {
+      const A = pos[a], B = pos[b];
+      let dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy);
+      if (d >= GAP) continue;
+      if (d < 1e-3) { const h = hash(ps[idx[a]].seed, ps[idx[b]].seed); dx = Math.cos(h % 628 / 100); dy = Math.sin(h % 628 / 100); d = 1; }
+      const push = (GAP - Math.min(d, GAP)) / 2 + 0.01, ux = dx / d, uy = dy / d;
+      for (const [P, sg] of [[A, -1], [B, 1]]) {
+        const nx = P.x + sg * ux * push, ny = P.y + sg * uy * push;
+        if (freeAt(geo, nx, ny)) { P.x = nx; P.y = ny; }
+        else { // 推不开：换几个方向试试（垂直方向、斜前方）
+          for (const a of [Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4, Math.PI * 0.75, -Math.PI * 0.75]) {
+            const vx = sg * (ux * Math.cos(a) - uy * Math.sin(a)), vy = sg * (ux * Math.sin(a) + uy * Math.cos(a));
+            const mx = P.x + vx * push * 1.6, my = P.y + vy * push * 1.6;
+            if (freeAt(geo, mx, my)) { P.x = mx; P.y = my; break; }
+          }
+        }
+      }
+    }
+    const out = ss.slice();
+    idx.forEach((i, k) => { if (pos[k].x !== ss[i].x || pos[k].y !== ss[i].y) out[i] = { ...ss[i], x: pos[k].x, y: pos[k].y }; });
+    return out;
+  }
   const clock = () => (root.People && People.now ? People.now() : Date.now());
   function draw() {
     timer = 0; raf = 0;
@@ -351,8 +388,9 @@
     if (hot && hotUntil < Date.now()) hot = null;
     if (office && office.svg.isConnected && !office.svg.closest('.desk-mode')) { // 桌面视角时俯视画面是隐藏的，不用动
       const { info, svg } = office, scene = svg.querySelector('.scene'), air = airLayer(svg);
+      const S = spread(info.geo, pets, pets.map(p => (p.slug === 'pet_parrot' ? parrotAt(p, info.geo, now) : at(info.geo, p.seed, p.slug, t))));
       pets.forEach((p, i) => {
-        const g = office.nodes[i], s = p.slug === 'pet_parrot' ? parrotAt(p, info.geo, now) : at(info.geo, p.seed, p.slug, t);
+        const g = office.nodes[i], s = S[i];
         if (!s) { g.style.display = 'none'; return; }
         const z = s.z || 0;
         const [sx, sy] = info.proj ? info.proj(s.x, s.y, z) : Office.iso(s.x, s.y, z), k = info.scale ? info.scale(s.y) : 1;
@@ -377,8 +415,9 @@
     if (desk && desk.svg.isConnected) {
       const { svg, info, geo } = desk, scene = svg.querySelector('.dk-scene');
       const marks = scene ? [...scene.querySelectorAll(':scope > .dkz')] : [];
+      const DS = spread(geo, desk.ps, desk.ps.map(p => (p.slug === 'pet_parrot' ? parrotAt(p, geo, now) : at(geo, p.seed, p.slug, t))));
       desk.ps.forEach((p, i) => {
-        const g = desk.nodes[i], s = p.slug === 'pet_parrot' ? parrotAt(p, geo, now) : at(geo, p.seed, p.slug, t);
+        const g = desk.nodes[i], s = DS[i];
         const q = s && DeskView.project(info, [s.x, s.y, s.z || 0]);
         if (!q || q.d < 0.35 || q.x < -200 || q.x > DeskView.VW + 200 || !scene) { g.remove(); if (s) { if (s.mode === 'fly') flying = true; next = Math.min(next, s.mode === 'walk' || s.mode === 'fly' ? FPS * 2 : s.until - (s.mode === 'perch' ? now : t)); } return; }
         const sz = 0.62 * q.k * (SIZE[p.slug] || 1) / 64;
@@ -420,6 +459,6 @@
     schedule(0);
   }
   const snap = n => ({ seed: n.dataset.pet, slug: n.dataset.slug, mode: n.dataset.mode, t: n.getAttribute('transform'), parent: n.parentNode && n.parentNode.getAttribute('class'), z: n.dataset.z });
-  const api = { at, cells, leg, hash, perches, flightPath, along, mount, mountDesk, nudge, NAMES, SLOT, count: () => pets.length, state: () => ({ office: office ? office.nodes.map(snap) : [], desk: desk ? desk.nodes.map(n => ({ seed: n.dataset.pet, slug: n.dataset.slug, shown: !!n.parentNode, mode: n.dataset.mode, z: n.dataset.z })) : [] }) };
+  const api = { at, cells, leg, hash, perches, flightPath, along, spread, mount, mountDesk, nudge, NAMES, SLOT, count: () => pets.length, state: () => ({ office: office ? office.nodes.map(snap) : [], desk: desk ? desk.nodes.map(n => ({ seed: n.dataset.pet, slug: n.dataset.slug, shown: !!n.parentNode, mode: n.dataset.mode, z: n.dataset.z })) : [] }) };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Pets = api;
 })(typeof window !== 'undefined' ? window : globalThis);

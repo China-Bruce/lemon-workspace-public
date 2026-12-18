@@ -118,7 +118,7 @@ console.log('3. 商店分类：没有「全部」，「宠物」在「我的」�
 
 console.log('4. 宠物：商品 / 兑换 / 起名校验');
 const pets = (await U.Bruce(`/api/o/${slug}/shop`)).items.filter(i => i.category === 'pet');
-ok(pets.length === 8, `8 只宠物：${pets.map(i => `${i.name} ${i.price}`).join('、')}`);
+ok(pets.length === 12, `12 只宠物：${pets.map(i => `${i.name} ${i.price}`).join('、')}`);
 ok(pets.every(i => i.price >= 80 && i.price <= 160), '价格在 80–160 积分（比桌面小摆件贵，和设施相当）');
 const P = s => pets.find(i => i.slug === s);
 const owners = [['Bruce', 'pet_corgi'], ['Leo', 'pet_cat'], ['Mia', 'pet_shiba'], ['阿青', 'pet_rabbit'], ['周周', 'pet_parrot']];
@@ -188,7 +188,7 @@ await U.Bruce(`/api/o/${slug}/settings`, { deskCount: 6, sceneId: 'n6-loft' }, '
   await p.waitForFunction(() => document.querySelectorAll('#office .scene .pet').length === 5, null, { timeout: 8000 }).catch(() => {});
   ok(await p.$$eval('#office .scene .pet', a => a.length) === 5, '俯视：5 只宠物都在场景里（按深度插在家具之间）');
   await p.evaluate(() => __app.shopModal('pet')); await p.waitForSelector('.goods .good');
-  ok(await p.$$eval('.goods .good', a => a.length) === 8, '「宠物」分类 8 只');
+  ok(await p.$$eval('.goods .good', a => a.length) === 12, '「宠物」分类 12 只');
   await sleep(300); await p.screenshot({ path: OUT('lemon-shop-pets') });
   await p.click('[data-name]'); await p.waitForSelector('.ui-in');
   await p.fill('.ui-in', 'admin'); await p.click('[data-ui-ok]'); await sleep(500);

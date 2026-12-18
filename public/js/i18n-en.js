@@ -1031,7 +1031,7 @@ JPG / PNG / WebP，会裁成方形|JPG / PNG / WebP, cropped to a square
 照片太大了（最大 200KB）|That photo is too large (max 200 KB)
 宠物|Pets
 我的|Mine
-宠物跟着你走：放出来后它会在办公室的空地上溜达，大家都看得到。可以给它起个名字。|Pets go wherever you go: let one out and it wanders the open floor of the office for everyone to see. You can give it a name.
+宠物跟着你走：放出来后它们会在办公室的空地上溜达，大家都看得到，多只可以一起放出来。可以给它们起名字。|Pets go wherever you go: let them out and they wander the open floor of the office for everyone to see — you can let out several at once. You can give them names.
 你兑换过的物品，以及你为本办公室添置的设施。|Things you've redeemed, plus facilities you've added to this office.
 还没有兑换过东西，去其他分类逛逛吧|Nothing redeemed yet — have a look around the other categories
 这里还没有商品|Nothing here yet
@@ -1061,6 +1061,14 @@ JPG / PNG / WebP，会裁成方形|JPG / PNG / WebP, cropped to a square
 卷尾巴、白脸颊，自带微笑|Curly tail, white cheeks, always smiling
 柯基|Corgi
 短腿大耳朵，屁股一扭一扭|Short legs, big ears, wiggly bottom
+小狐狸|Little Fox
+橙红的大尾巴，尖耳朵，走路轻手轻脚|A big orange-red tail and pointy ears, padding around softly
+小刺猬|Little Hedgehog
+背上软软的小刺，缩成一团就不走了|Soft little spines on its back; curls up and stays put
+小企鹅|Little Penguin
+穿黑礼服的小企鹅，走起路来一摇一摆|A little penguin in a black tuxedo, waddling along
+小熊猫|Little Panda
+黑眼圈、圆耳朵，最爱坐下来歇一会儿|Dark eye patches and round ears, loves to sit and rest
 多肉拼盆|Succulent Bowl
 三株多肉挤在一只浅盆里|Three little succulents sharing one shallow bowl
 绿萝|Pothos

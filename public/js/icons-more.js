@@ -230,7 +230,8 @@
     <ellipse cx="56" cy="38.8" rx="1.9" ry="1.6" fill="#3A2C26"/>${eye(48.4, 35.2, 1.5)}<path d="M46.4 32.6h3" stroke="#FBF0DE" stroke-width="1.4" stroke-linecap="round"/>${blush(46, 41)}
     <path d="M50.4 43.4c1.4 1.2 3 1.2 4 0" stroke="#3A2C26" stroke-width=".9" fill="none" stroke-linecap="round"/>`,
   pet_parrot: `<ellipse class="ish" cx="32" cy="61" rx="10" ry="2.2" fill="#000" opacity=".1"/>
-    <g class="pwing" opacity="0"><path d="M24 42c-8-12-20-14-26-5-3 5 1 10 9 8 5-1 12-4 17-11z" fill="#2F8F5B"/><path d="M23 43c-7-9-16-11-21-4-2 4 1 8 8 6 5-1 10-3 13-8z" fill="#3E7FC4"/><path d="M22 41c-6-8-14-9-17-3" stroke="#E4533F" stroke-width="2.2" fill="none" stroke-linecap="round"/></g>
+    <g class="pfar" opacity="0"><path d="M30 40C33 28 42 15 53 11c3 6 0 14-6 20-4 4-10 8-16 10z" fill="#2A7F50"/><path d="M32 38C35 28 42 18 51 14c1.6 4.6-.6 10.6-5.4 15.4-3.4 3.4-8.4 6.6-12.6 8.2z" fill="#3A72B0"/><path d="M47 31c3-5 5-11 4.6-17" stroke="#C9483A" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M53 11c-1.4 2-2.6 4.4-3.4 7" stroke="#F4D35E" stroke-width="1.6" fill="none" stroke-linecap="round"/></g>
+    <g class="pwing" opacity="0"><path d="M27 41C22 29 13 16 3 12c-3 6 0 14 6 20 4 4 11 8 17 10z" fill="#2F8F5B"/><path d="M25 39C21 29 14 19 5 15c-1.6 4.6.6 10.6 5.4 15.4 3.4 3.4 8.6 6.6 13.2 8.2z" fill="#3E7FC4"/><path d="M9 32C6 27 4 21 4.4 15" stroke="#E4533F" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M3 12c1.4 2 2.6 4.4 3.4 7" stroke="#F4D35E" stroke-width="1.6" fill="none" stroke-linecap="round"/></g>
     <path d="M22 46l-9 12 4 1 9-8z" fill="#2F8F5B"/><path d="M20 50l-6 9 3 .6 6-6z" fill="#3E7FC4"/>
     <path d="M30 55v6M35 55v6" stroke="#9A8A7A" stroke-width="2" stroke-linecap="round"/><path d="M27.6 61h5M32.6 61h5" stroke="#9A8A7A" stroke-width="1.6" stroke-linecap="round"/>
     <ellipse cx="31" cy="44" rx="10" ry="12.5" fill="#4CB76D"/><g class="pfold"><path d="M24 39c-1 7 1 13 6 16-7 0-10-6-10-11 0-3 1.6-5 4-5z" fill="#2F8F5B"/>
@@ -245,5 +246,38 @@
     <path d="M12 55c0-13 9-20 18-20s18 7 18 20z" fill="#6E9E58"/><path d="M12 55c0-13 9-20 18-20 2 0 4 .4 6 1-8 2-13 10-13 19z" fill="#80B067"/>
     <path d="M20 46l6-6h8l6 6-3 7h-14z" fill="#9AC67F"/><path d="M26 40l-2-3M34 40l2-3M20 46h-6M40 46h6M23 53l-1 2M37 53l1 2" stroke="#5B8848" stroke-width="1.4" stroke-linecap="round"/>
     <rect x="11" y="53.6" width="38" height="3.4" rx="1.7" fill="#C7A66B"/>`,
+  // v0.28 新增
+  pet_fox: `${shadow}<path d="M17 48C6 50 2 40 7 33c1.6-2.2 4.4-1.6 3.6.6-2.4 5.4 1.6 9.4 7 8.4z" fill="#E07B3C"/><path d="M7.2 34.6c1.4-2 3.8-1.6 3.4.6-1 1.4-2.4 2-3.8 1.4-.4-.6-.2-1.4.4-2z" fill="#FBF3E8"/>
+    <rect x="18" y="50" width="4.6" height="11" rx="2.3" fill="#B85A2A"/><rect x="34" y="50" width="4.6" height="11" rx="2.3" fill="#3E3330"/>
+    <ellipse cx="28" cy="47" rx="14" ry="9" fill="#E8854A"/><path d="M24 55.4c6 .6 12-1.6 15-6l-2-3c-3 3.6-8 5.4-13 5.2z" fill="#FBF3E8"/>
+    <rect x="23" y="50" width="4.6" height="11" rx="2.3" fill="#E8854A"/><rect x="38.6" y="50" width="4.6" height="11" rx="2.3" fill="#3E3330"/>
+    <path d="M36 31l-1-13 10 8z" fill="#E8854A"/><path d="M37.4 27.6l-.4-6.2 4.8 3.8z" fill="#3E3330"/><path d="M46 27l7-10 1.6 12z" fill="#D06A33"/><path d="M48.6 25.6l3.6-5.2.8 6.2z" fill="#3E3330"/>
+    <path d="M45 27.5c6 0 10 4 10.4 9 1.8.6 3 1.8 2.6 3-.6 1.8-3.4 2.4-6 2.2-4 1.6-9 1-12-2.4-1.6-1.8-1.6-5 .4-7.6 1.4-2.4 3-4.2 4.6-4.2z" fill="#E8854A"/>
+    <path d="M44 40c3 2.6 8 3 12 .4.4 1.6-.6 3-2.4 3.6-3.6 1.2-7.6.4-9.6-2.2z" fill="#FBF3E8"/>
+    <ellipse cx="57" cy="38.4" rx="1.8" ry="1.4" fill="#2E2622"/>${eye(48.6, 35.4, 1.6)}${blush(46.4, 40)}
+    <path d="M53.6 42.2c1 .8 2 .8 2.8 0" stroke="#8A4A2A" stroke-width=".8" fill="none" stroke-linecap="round"/>`,
+  pet_hedgehog: `${shadow}<path d="M14 52C12 36 22 27 33 27c9 0 16 6 17.6 15" fill="#8A6244"/>
+    <path d="M15 46l-3-6 5 2.4M18 39l-1.6-6.6 5 3.4M24 33l.4-6.6 4 4.6M31 29.4l2-6 2.6 5.4M38 29.6l3.6-5 1 5.6M44.6 32.4l4.6-3.6-.6 5.6M49 37.6l5-2-2 5" stroke="#6E4C33" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M20 44l1.6-4M27 38l1-4M35 35.6l.6-4M42 37l1.4-3.6M47 41.6l2.6-2.4" stroke="#A37A57" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+    <path d="M22 56c0-8 6-13 13-13 6 0 10 3 12.6 6.6 3.4.4 6.4 2 7.6 4.4 1 2.2-.6 4.6-3.6 5.4-6 1.6-14 1.6-20.6.4-5-.8-9-1.6-9-3.8z" fill="#EBCBA4"/>
+    <ellipse cx="30" cy="59.6" rx="3.4" ry="1.6" fill="#D9B089"/><ellipse cx="41" cy="59.8" rx="3.2" ry="1.6" fill="#D9B089"/>
+    ${eye(47.6, 49.6, 1.6)}${blush(46.4, 53.6)}<circle cx="54.6" cy="53.4" r="1.5" fill="#4A3430"/>
+    <path d="M52.4 56c.8.7 1.8.7 2.4 0" stroke="#9A7456" stroke-width=".8" fill="none" stroke-linecap="round"/>`,
+  pet_penguin: `${shadow}<ellipse cx="15" cy="50" rx="4" ry="2.4" fill="#33404F" transform="rotate(-30 15 50)"/>
+    <ellipse cx="26" cy="60" rx="4" ry="1.8" fill="#F0A43C"/><ellipse cx="38" cy="60" rx="4" ry="1.8" fill="#F0A43C"/>
+    <ellipse cx="32" cy="42" rx="14" ry="18" fill="#33404F"/><ellipse cx="34" cy="46" rx="9.6" ry="13" fill="#FBF8F2"/>
+    <path d="M18.6 38c-2 6-1.6 12 1 17 1.6-5.4 1.6-11.6-.2-17z" fill="#28323E"/>
+    <ellipse cx="35" cy="27" rx="11" ry="9.6" fill="#33404F"/><path d="M28 30c2-3.4 5-4.6 8-4.4 3.4.2 6 2 7.2 5-1.6 3.6-4.6 5.4-8 5.2-3.4-.2-6-2-7.2-5.8z" fill="#FBF8F2"/>
+    ${eye(33, 28.4, 1.6)}${eye(40.6, 28.4, 1.6)}${blush(30.6, 32.4)}
+    <path d="M36 31.4h4.4l-2.2 3z" fill="#F0A43C"/>`,
+  pet_panda: `${shadow}<circle cx="15" cy="47" r="3" fill="#2E2A2A"/>
+    <rect x="17" y="49" width="6" height="12" rx="3" fill="#2E2A2A"/><rect x="34" y="49" width="6" height="12" rx="3" fill="#2E2A2A"/>
+    <ellipse cx="28" cy="46" rx="14.5" ry="11" fill="#FBF8F2"/><path d="M16 40c3-3 8-4.6 13-4.4-2 4-2.4 9-1 14.6-5 .4-9.6-1.4-12-4.6-1-1.6-1-4 0-5.6z" fill="#2E2A2A"/>
+    <rect x="23" y="50" width="6" height="11" rx="3" fill="#2E2A2A"/><rect x="39" y="50" width="6" height="11" rx="3" fill="#FBF8F2" stroke="#E4DED6" stroke-width=".6"/>
+    <circle cx="38" cy="27" r="4.4" fill="#2E2A2A"/><circle cx="51" cy="26" r="4.4" fill="#2E2A2A"/>
+    <circle cx="45" cy="36" r="11" fill="#FBF8F2" stroke="#E4DED6" stroke-width=".6"/>
+    <ellipse cx="41.6" cy="36" rx="3.4" ry="4.4" fill="#2E2A2A" transform="rotate(-20 41.6 36)"/><ellipse cx="50" cy="35.4" rx="3.4" ry="4.4" fill="#2E2A2A" transform="rotate(20 50 35.4)"/>
+    <circle cx="42" cy="35.6" r="1.5" fill="#fff"/><circle cx="49.6" cy="35" r="1.5" fill="#fff"/>${blush(38.4, 41.6)}
+    <ellipse cx="47" cy="42" rx="2" ry="1.4" fill="#2E2A2A"/><path d="M47 43.4v1.2M45.4 45.4c.6.7 1.2.7 1.6.2.4.5 1 .5 1.6-.2" stroke="#2E2A2A" stroke-width=".7" fill="none" stroke-linecap="round"/>`,
 });
 })();

@@ -7,7 +7,7 @@ const Pets = require('../public/js/pets.js');
 const ALL = ['water', 'sofa', 'meeting', 'plant', 'bookshelf', 'whiteboard'];
 const SLUGS = Object.keys(Pets.NAMES);
 const WALKERS = SLUGS.filter(s => s !== 'pet_parrot');
-assert.strictEqual(SLUGS.length, 8, '8 只宠物');
+assert.strictEqual(SLUGS.length, 12, '12 只宠物');
 let fails = 0, n = 0;
 // 宠物身体按 0.15 m 半宽算：和任何真实障碍物（工位、墙、家具、设施）都不能重叠；也不能出房间
 const M = 0.15;
@@ -61,7 +61,7 @@ for (const sc of Scenes.SCENES) for (const owned of [[], ALL]) {
   const ca = Pets.at(g, '1:100', 'pet_cat', 1.8e12), cb = Pets.at(g, '2:101', 'pet_cat', 1.8e12);
   if (Math.abs(ca.x - cb.x) + Math.abs(ca.y - cb.y) < 1e-6 && Math.abs(Pets.at(g, '1:100', 'pet_cat', 1.8e12 + 4e5).x - Pets.at(g, '2:101', 'pet_cat', 1.8e12 + 4e5).x) < 1e-6) errs.push('两只宠物路线一样');
   if (errs.length) { fails++; console.log(`✗ ${sc.id} [${owned.length ? '全部设施' : '无设施'}]：${errs.slice(0, 3).join('；')}`); }
-  else console.log(`✓ ${sc.id} [${owned.length ? '全部设施' : '无设施'}]：${cells.length} 个空地格子，7 只走地宠物 20 分钟不穿墙、不瞬移，鹦鹉 ${spots.length} 个栖点、飞行在房间上空`);
+  else console.log(`✓ ${sc.id} [${owned.length ? '全部设施' : '无设施'}]：${cells.length} 个空地格子，11 只走地宠物 20 分钟不穿墙、不瞬移，鹦鹉 ${spots.length} 个栖点、飞行在房间上空`);
 }
 console.log(`${n} 个采样点`);
 if (fails) { console.log(`${fails} 个场景失败`); process.exit(1); }
