@@ -25,6 +25,7 @@ const web = require('./lib/web');
 const seo = require('./lib/seo');
 const mood = require('./lib/mood');
 const chat = require('./lib/chat');
+const farm = require('./lib/farm');
 const trial = require('./lib/trial');
 trial.migrate(); // 体验办公室模板：第一次启动时写入默认值（已有的不动）
 
@@ -598,7 +599,7 @@ function officeInfo(req) {
   // 场景未公开时，旁观者拿不到布置（设施 / Logo）
   if (req.spectate && !req.spectate.scene) { st.facilities = {}; st.logo = null; }
   return { ...st, role: req.role || (req.viewer ? 'viewer' : null), members: n, spectate: req.spectate || undefined, inviteCode: canInvite(o, req.role) ? o.invite_code : undefined, owner: o.owner_id,
-    inviteAdminOnly: !!o.invite_admin_only, frozen: o.frozen_at ? { at: o.frozen_at, reason: o.frozen_reason || '' } : null,
+    inviteAdminOnly: !!o.invite_admin_only, has3d: farm.enabledFor(o.slug), frozen: o.frozen_at ? { at: o.frozen_at, reason: o.frozen_reason || '' } : null,
     // 旁观者：可以「申请加入」；开了「允许陌生人加入」的直接「加入」（坐满了显示「已满」）
     ...(req.viewer && req.user ? { apply: { can: plaza.canApply(o, req.user.id), pending: plaza.brief(o, req.user.id).applied, open: !!o.open_join, full: plaza.isFull(o) } } : {}) };
 }
@@ -727,6 +728,35 @@ O.post('/chat', wrap(req => {
   const msg = chat.post(req.office.id, req.user.id, (req.body || {}).text);
   live.broadcastMembers(req.office.id, { type: 'chat', msg });
   return { message: msg };
+}));
+
+// 室外公共菜地（3D 模式专属，按办公室开启）：买种子、播种、收获回收
+const farmEnabled = req => { if (!farm.enabledFor(req.office.slug)) throw Object.assign(bad('该办公室暂未开启 3D 菜地'), { status: 403 }); };
+const farmMember = req => { farmEnabled(req); if (!req.role) throw Object.assign(bad('只有办公室成员可以使用菜地'), { status: 403 }); };
+O.get('/farm', wrap(req => {
+  farmEnabled(req);
+  if (req.spectate && !req.spectate.scene) throw Object.assign(bad('该办公室未公开场景'), { status: 403 });
+  return farm.state(req.office.id, req.role ? req.user.id : null);
+}));
+O.post('/farm/seeds/buy', wrap(req => {
+  farmMember(req);
+  const b = req.body || {};
+  const r = farm.buySeed(req.user.id, b.crop, b.qty == null ? 1 : b.qty);
+  return { ...r, me: publicMe(q.userById.get(req.user.id), req.office) };
+}));
+O.post('/farm/plant', wrap(req => {
+  farmMember(req);
+  const b = req.body || {};
+  const r = farm.plant(req.office.id, req.user.id, b.plotId, b.crop, !!b.autoBuy);
+  live.broadcast(req.office.id, { type: 'farm', action: 'plant', uid: req.user.id, plotId: r.plot.plotId, crop: r.plot.crop, plots: r.plots });
+  return { ...r, me: publicMe(q.userById.get(req.user.id), req.office) };
+}));
+O.post('/farm/harvest', wrap(req => {
+  farmMember(req);
+  const b = req.body || {};
+  const r = farm.harvest(req.office.id, req.user.id, b.plotId);
+  live.broadcast(req.office.id, { type: 'farm', action: 'harvest', uid: req.user.id, plotId: r.plotId, crop: r.crop, plots: r.plots });
+  return { ...r, me: publicMe(q.userById.get(req.user.id), req.office) };
 }));
 O.post('/wave', wrap(req => {
   const to = Number((req.body || {}).to);

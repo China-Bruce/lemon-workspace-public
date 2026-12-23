@@ -60,4 +60,8 @@ module.exports = {
   termsVersion: process.env.TERMS_VERSION || '2026-10-draft',
   // 举报功能开关：默认关闭（不显示举报入口，举报接口返回「举报功能已关闭」）；代码和已有举报记录都保留，设 REPORTS_ENABLED=1 即可重新打开
   reportsEnabled: /^(1|true|on|yes)$/i.test(String(process.env.REPORTS_ENABLED || '')),
+  // 3D 自习室与室外菜地：默认仅对指定办公室开启（逗号分隔 slug，或 '*' 表示全部开启）
+  office3dSlugs: String(process.env.OFFICE_3D_SLUGS !== undefined ? process.env.OFFICE_3D_SLUGS : '6w46nnm').split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
+  // 菜地生长时间倍率（默认 1；仅测试时可设极小值加速成熟）
+  farmTimeScale: Math.max(0.00001, num(process.env.FARM_TIME_SCALE, 1)),
 };

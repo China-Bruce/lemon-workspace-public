@@ -1510,6 +1510,47 @@ TA 会立刻被移出「{}」（包括语音），工位被释放。不会拉黑
 一条消息最多 {} 个字|A message can be at most {0} characters
 发得太快了，稍等一下再发|Slow down — wait a moment before sending again
 只有办公室成员可以使用聊天|Only office members can use chat
+
+3D 视图|3D View
+全景|Overview
+室内|Study Room
+菜地|Garden
+种子|Seeds
+菜地回收|Farm Buyback
+生菜|Lettuce
+萝卜|Radish
+番茄|Tomato
+草莓|Strawberry
+空菜地|Empty Plot
+点击播种|Click to plant
+已成熟|Ready to harvest
+菜地 #{}|Plot #{}
+公共菜地，谁先种归谁|Shared public garden — first come, first served
+播种|Plant
+购买并播种|Buy & Plant
+采摘并回收|Harvest & Sell
+已有 {} 颗|Owned: {}
+{} 小时成熟|Grows in {}h
+回收 +{} 积分|Buyback +{} pts
+种植者：{}|Planted by {}
+生长进度 {}%|Growth {}%
+约 {} 后成熟|Ready in ~{}
+即将成熟|Almost ready
+这是别人种的菜，不能采摘哦|Someone else planted this crop
+这块菜地已经被种上了|This plot is already planted
+这块菜地还是空的|This plot is empty
+还没成熟呢，再等等吧|Not mature yet — check back soon
+还没有这种种子，先买一颗吧|You don't have this seed yet
+没有这种种子|Unknown seed type
+无效的菜地编号|Invalid plot number
+购买数量须在 1–99 之间|Quantity must be between 1 and 99
+该办公室暂未开启 3D 菜地|3D garden is not enabled for this office yet
+只有办公室成员可以使用菜地|Only office members can use the garden
+在 3D 室外菜地种植，成熟后由系统按固定价格回收换取积分。|Plant in the 3D outdoor garden and sell mature crops back to the system for points.
+已购买「{}」种子|Bought {} seed
+已在 #{} 号菜地种下「{}」|Planted {} in Plot #{}
+收获了「{}」，系统回收获得 +{} 积分|Harvested {} — sold for +{} pts
+3D 渲染初始化失败，已切回 2D|WebGL unavailable — switched back to 2D
 `;
   if (typeof module === 'object' && module.exports) module.exports = RAW;
   else root.I18N_RAW = RAW;

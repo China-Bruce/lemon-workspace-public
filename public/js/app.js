@@ -13,6 +13,7 @@
   }));
   const need = (...srcs) => srcs.reduce((pr, s) => pr.then(() => loadScript(s)), Promise.resolve());
   const NEED_DESK = () => (window.DeskView ? Promise.resolve() : need('/js/desk.js'));
+  const NEED_3D = () => (window.Scene3D ? Promise.resolve() : need('/js/scene3d.js'));
   // 宠物（pets.js）：办公室里有人放出了宠物才下载
   const hasPets = () => (state.desks || []).some(d => d.user && (d.decor || []).some(x => x.category === 'pet'));
   const NEED_PETS = () => (window.Pets ? Promise.resolve() : need('/js/pets.js'));
@@ -62,7 +63,7 @@
   const goOffice = slug => { localStorage.setItem('lw_last', slug); location.href = '/o/' + slug; };
   const SCENE_LABEL = id => { const sc = Scenes.byId[id]; return sc ? `${sc.name} · ${Scenes.THEMES[sc.theme].name}风格` : ''; };
   const CAT = { facility: '公共设施', plant: '绿植', flower: '花', lamp: '台灯', frame: '相框', cup: '杯子', music: '音乐', pet: '宠物', mine: '我的' }; // 「我的」= 我兑换过的个人物品 + 我为本办公室添置的设施，固定放最后
-  const TYPE = { signup: '见面礼', checkin: '登录奖励', purchase: '购买', recharge: '充值', admin: '管理员调整', game: '桌上足球' };
+  const TYPE = { signup: '见面礼', checkin: '登录奖励', purchase: '购买', recharge: '充值', admin: '管理员调整', game: '桌上足球', farm_seed: '种子', farm_harvest: '菜地回收' };
   const COLORS = ['sage', 'sky', 'sand', 'rose', 'lilac', 'slate'];
   const COLOR_HEX = { sage: '#9DB8A4', sky: '#9FB9CF', sand: '#D9BE98', rose: '#DDA8A6', lilac: '#B8AACB', slate: '#8E9AA6' };
 
@@ -343,8 +344,225 @@
       },
     });
   }
+
+  // ---------- 3D 自习室 & 室外 16 块公共菜地（仅开启 has3d 的办公室显示） ----------
+  const can3d = () => !!(state.office && state.office.has3d && !sceneHidden());
+  const mode3dKey = () => 'lw_mode3d:' + (state.me ? state.me.id : '0');
+  let mode3d = false, mode3dLoadedUid = null, s3dMounted = false, farmRefreshT = 0, farmPopPlotId = null;
+  const CROP_EMOJI = { lettuce: '🥬', radish: '🥕', tomato: '🍅', strawberry: '🍓' };
+  const CROP_HOURS = { lettuce: 3, radish: 6, tomato: 12, strawberry: 24 };
+
+  function syncMode3dPref() {
+    const uid = state.me ? state.me.id : null;
+    if (uid === mode3dLoadedUid) return;
+    mode3dLoadedUid = uid;
+    try { mode3d = localStorage.getItem(mode3dKey()) === '1'; } catch { mode3d = false; }
+  }
+  const is3d = () => can3d() && mode3d;
+
+  function setMode3d(on) {
+    if (on && !can3d()) return;
+    mode3d = !!on;
+    try { localStorage.setItem(mode3dKey(), mode3d ? '1' : '0'); } catch { /* */ }
+    closeFarmPop();
+    renderOffice();
+  }
+
+  function closeFarmPop() {
+    farmPopPlotId = null;
+    const pop = $('#farmPop');
+    if (pop) { pop.hidden = true; pop.innerHTML = ''; }
+  }
+
+  function fmtRemain(ms) {
+    if (ms <= 0) return '即将成熟';
+    const sec = Math.ceil(ms / 1000);
+    if (sec < 60) return sec + ' 秒';
+    const min = Math.ceil(sec / 60);
+    if (min < 60) return min + ' 分钟';
+    const h = Math.floor(min / 60), m = min % 60;
+    return m ? `${h} 小时 ${m} 分` : `${h} 小时`;
+  }
+
+  function scheduleFarmTick() {
+    clearTimeout(farmRefreshT); farmRefreshT = 0;
+    if (!is3d() || !state.farm || !state.farm.plots) return;
+    const now = Date.now();
+    let soonest = 15000;
+    for (const p of state.farm.plots) {
+      if (p.crop && !p.mature && p.readyAt) {
+        const left = p.readyAt - now + 180;
+        if (left > 0 && left < soonest) soonest = left;
+      }
+    }
+    farmRefreshT = setTimeout(() => { if (is3d()) refreshFarm(); }, Math.max(400, soonest));
+  }
+
+  async function refreshFarm() {
+    if (!can3d()) return null;
+    try {
+      const f = await oapi('/farm');
+      state.farm = f;
+      if (s3dMounted && window.Scene3D) Scene3D.update({ state, farm: state.farm, hour: clock() });
+      if (farmPopPlotId) renderFarmPop(farmPopPlotId);
+      scheduleFarmTick();
+      return f;
+    } catch { return null; }
+  }
+
+  function openPlotPop(plotId, pt) {
+    if (!state.farm || !state.farm.plots) return;
+    const plot = state.farm.plots.find(p => p.plotId === plotId);
+    if (!plot) return;
+    // 点击自己已成熟的菜地：直接采摘并由系统按固定回收价回收
+    if (plot.crop && plot.mature && state.me && plot.userId === state.me.id) {
+      doHarvest(plotId);
+      return;
+    }
+    farmPopPlotId = plotId;
+    renderFarmPop(plotId, pt);
+  }
+
+  function renderFarmPop(plotId, pt) {
+    const pop = $('#farmPop');
+    if (!pop || !state.farm) return;
+    const plot = state.farm.plots.find(p => p.plotId === plotId);
+    if (!plot) { closeFarmPop(); return; }
+    const crops = state.farm.crops || [];
+    const seeds = state.farm.seeds || {};
+    const isMember = state.office && (state.office.role === 'member' || state.office.role === 'admin');
+
+    if (!plot.crop) {
+      pop.innerHTML = `<div class="farm-pop-h"><h4>${I18N.t('菜地 #{}', plotId)}</h4><button class="farm-pop-x" data-fp-close aria-label="关闭">×</button></div>
+        <div class="farm-pop-sub">公共菜地，谁先种归谁</div>
+        <div class="farm-seeds">${crops.map(c => {
+          const own = seeds[c.key] || 0;
+          const hrs = CROP_HOURS[c.key] || Math.round(c.growMs / 3600e3);
+          return `<div class="farm-seed-row">
+            <div class="farm-seed-info">
+              <div class="farm-seed-nm"><span class="farm-seed-dot" style="background:${c.color}"></span><span>${CROP_EMOJI[c.key] || ''} ${esc(c.name)}</span>${own > 0 ? `<span class="farm-seed-own">${I18N.t('已有 {} 颗', own)}</span>` : ''}</div>
+              <div class="farm-seed-meta">${I18N.t('{} 小时成熟', hrs)} · ${I18N.t('回收 +{} 积分', c.sellPrice)}</div>
+            </div>
+            ${isMember ? `<button class="btn sm" data-fp-plant="${c.key}" data-autobuy="${own > 0 ? '0' : '1'}">${own > 0 ? '播种' : `${c.price} 积分`}</button>` : ''}
+          </div>`;
+        }).join('')}</div>`;
+    } else {
+      const c = crops.find(x => x.key === plot.crop) || { name: plot.crop, sellPrice: 0, color: '#6FB96A' };
+      const pct = Math.round((plot.progress || 0) * 100);
+      const mine = !!(state.me && plot.userId === state.me.id);
+      const remain = plot.mature ? '已成熟' : I18N.t('约 {} 后成熟', fmtRemain(Math.max(0, (plot.readyAt || 0) - Date.now())));
+      pop.innerHTML = `<div class="farm-pop-h"><h4>${I18N.t('菜地 #{}', plotId)} · ${CROP_EMOJI[plot.crop] || ''} ${esc(c.name)}</h4><button class="farm-pop-x" data-fp-close aria-label="关闭">×</button></div>
+        <div class="farm-pop-sub">${I18N.t('种植者：{}', plot.ownerName || '同事')}</div>
+        <div class="farm-prog"><i style="width:${pct}%"></i></div>
+        <div class="farm-info-meta"><span>${I18N.t('生长进度 {}%', pct)}</span><span>${remain}</span></div>
+        ${plot.mature && mine ? `<div style="margin-top:10px"><button class="btn sm" style="width:100%" data-fp-harvest="${plotId}">采摘并回收 +${c.sellPrice} 积分</button></div>` : ''}
+        ${!mine ? `<div class="farm-pop-sub" style="margin:8px 0 0">这是别人种的菜，不能采摘哦</div>` : ''}`;
+    }
+
+    pop.hidden = false;
+    if (pt && typeof pt.clientX === 'number') {
+      const pw = 280, ph = pop.offsetHeight || 240;
+      const left = Math.min(window.innerWidth - pw - 14, Math.max(14, pt.clientX + 14));
+      const top = Math.min(window.innerHeight - ph - 14, Math.max(66, pt.clientY - 30));
+      pop.style.left = left + 'px';
+      pop.style.top = top + 'px';
+    }
+  }
+
+  async function doPlant(plotId, cropKey, autoBuy) {
+    try {
+      const r = await oapi('/farm/plant', { body: { plotId, crop: cropKey, autoBuy: !!autoBuy } });
+      if (r.me) state.me = r.me;
+      if (state.farm) { state.farm.plots = r.plots; state.farm.seeds = r.seeds; }
+      closeFarmPop();
+      if (s3dMounted && window.Scene3D) {
+        Scene3D.update({ state, farm: state.farm, hour: clock() });
+        if (state.me) Scene3D.triggerAction(state.me.id, 'plant', plotId);
+      }
+      scheduleFarmTick();
+      const c = (state.farm && state.farm.crops || []).find(x => x.key === cropKey);
+      toast(I18N.t('已在 #{} 号菜地种下「{}」', plotId, c ? c.name : cropKey));
+    } catch (err) {
+      toast(err.message === '积分不足' ? '积分不足，可以每日领取或充值' : err.message);
+    }
+  }
+
+  async function doHarvest(plotId) {
+    try {
+      const r = await oapi('/farm/harvest', { body: { plotId } });
+      if (r.me) state.me = r.me;
+      if (state.farm) state.farm.plots = r.plots;
+      closeFarmPop();
+      if (s3dMounted && window.Scene3D) {
+        Scene3D.update({ state, farm: state.farm, hour: clock() });
+        if (state.me) Scene3D.triggerAction(state.me.id, 'harvest', plotId);
+      }
+      scheduleFarmTick();
+      toast(I18N.t('收获了「{}」，系统回收获得 +{} 积分', r.cropName, r.earned));
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
+  $('#farmPop').addEventListener('click', e => {
+    if (e.target.closest('[data-fp-close]')) return closeFarmPop();
+    const pl = e.target.closest('[data-fp-plant]');
+    if (pl && farmPopPlotId) return doPlant(farmPopPlotId, pl.dataset.fpPlant, pl.dataset.autobuy === '1');
+    const hv = e.target.closest('[data-fp-harvest]');
+    if (hv) return doHarvest(Number(hv.dataset.fpHarvest));
+  });
+  document.addEventListener('pointerdown', e => {
+    if (farmPopPlotId && !e.target.closest('#farmPop') && !e.target.closest('#scene3dWrap')) closeFarmPop();
+  }, true);
+
+  async function render3dScene() {
+    const wrap = $('#scene3dWrap');
+    if (!wrap) return;
+    wrap.hidden = false;
+    try {
+      const [, f] = await Promise.all([NEED_3D(), state.farm ? Promise.resolve(state.farm) : oapi('/farm').catch(() => null)]);
+      if (!is3d()) return;
+      if (f) state.farm = f;
+      if (!s3dMounted) {
+        Scene3D.mount(wrap, {
+          onPlotClick: (plotId, pt) => openPlotPop(plotId, pt),
+          onDeskClick: deskId => {
+            const d = (state.desks || []).find(x => x.id === deskId);
+            if (d && d.user) personMenu(d.user.id);
+            else if (state.me && !hasSeat()) claimDesk(deskId);
+          },
+        });
+        s3dMounted = true;
+      }
+      Scene3D.update({ state, farm: state.farm, hour: clock() });
+      Scene3D.resize();
+      scheduleFarmTick();
+    } catch (err) {
+      console.error('Scene3D init failed:', err);
+      mode3d = false;
+      try { localStorage.setItem(mode3dKey(), '0'); } catch { /* */ }
+      if (s3dMounted && window.Scene3D) { Scene3D.unmount(); s3dMounted = false; }
+      wrap.hidden = true;
+      toast('3D 渲染初始化失败，已切回 2D');
+      renderOffice();
+    }
+  }
+
   function renderOffice() {
+    syncMode3dPref();
     const o = state.office || {};
+    const stage = $('#officeView'), wrap3d = $('#scene3dWrap');
+    const on3d = is3d();
+    stage.classList.toggle('mode-3d', on3d);
+    if (on3d) {
+      renderViewCtl();
+      render3dScene();
+      return;
+    }
+    if (s3dMounted && window.Scene3D) { Scene3D.unmount(); s3dMounted = false; }
+    clearTimeout(farmRefreshT); farmRefreshT = 0;
+    if (wrap3d) wrap3d.hidden = true;
+    closeFarmPop();
     officeInfo = Office.render($('#office'), { sceneId: o.sceneId, desks: state.desks, me: state.me, facilities: o.facilities || {}, logo: o.logo, siteName: state.config.siteName, view: state.me && state.me.prefView, skin: skinOf() });
     Office.setDaylight($('#office'), clock());
     People.mount($('#office'), officeInfo, state);
@@ -395,7 +613,12 @@
     const sk = skinOf() || '', T = Scenes.THEMES[sk] || Scenes.THEMES[sc.theme];
     // 后台重画（每分钟刷新、SSE 办公室变化 / 重连、物品图加载完、音乐）都会走到这里：开着的皮肤弹窗先拿出来，重建后挂回去
     const pop = el.querySelector(':scope > #vcPop');
-    el.innerHTML = `<div class="vc-seg" role="group" aria-label="视角">${views.map(vb).join('')}<button class="${cur === 'desk' ? 'on' : ''} ${seat ? '' : 'dis'}" data-vc="desk" aria-disabled="${seat ? 'false' : 'true'}" data-tip="${seat ? '坐在工位上看出去' : '认领工位后才能使用桌面视角'}">桌面</button></div>
+    const has3 = can3d(), on3 = is3d();
+    const seg3d = has3 ? `<div class="vc-seg vc-seg-3d" role="group" aria-label="3D 视图"><button class="${!on3 ? 'on' : ''}" data-mode3d="0">2D</button><button class="${on3 ? 'on' : ''}" data-mode3d="1">3D</button></div>` : '';
+    const cam3d = on3 ? `<div class="vc-seg vc-cam" role="group" aria-label="视角"><button data-cam3d="overview">全景</button><button data-cam3d="indoor">室内</button><button data-cam3d="garden">菜地</button></div>` : '';
+    el.innerHTML = on3
+      ? `${seg3d}${cam3d}${musicOn() ? `<button class="vc-music ${window.Music && Music.listening() ? 'on' : ''}" data-vcmusic aria-label="办公室音乐" data-tip="办公室音乐"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button>` : ''}`
+      : `${seg3d}<div class="vc-seg" role="group" aria-label="视角">${views.map(vb).join('')}<button class="${cur === 'desk' ? 'on' : ''} ${seat ? '' : 'dis'}" data-vc="desk" aria-disabled="${seat ? 'false' : 'true'}" data-tip="${seat ? '坐在工位上看出去' : '认领工位后才能使用桌面视角'}">桌面</button></div>
       ${musicOn() ? `<button class="vc-music ${window.Music && Music.listening() ? 'on' : ''}" data-vcmusic aria-label="办公室音乐" data-tip="办公室音乐"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button>` : ''}
       <button class="vc-skin ${sk ? '' : 'def'}" data-vcskin aria-label="皮肤" data-tip="皮肤" style="--a:${T.wallB[0]};--b:${T.floor[1]}"></button>`;
     if (pop) { el.appendChild(pop); skinPopSync(pop); }
@@ -430,6 +653,10 @@
   }
   $('#viewCtl').addEventListener('click', async e => {
     if (e.target.closest('#vcPop') || e.target.closest('#muPop')) return;
+    const m3 = e.target.closest('[data-mode3d]');
+    if (m3) return setMode3d(m3.dataset.mode3d === '1');
+    const c3 = e.target.closest('[data-cam3d]');
+    if (c3 && window.Scene3D) return Scene3D.focus(c3.dataset.cam3d);
     if (e.target.closest('[data-vcskin]')) return skinPop();
     if (e.target.closest('[data-vcmusic]')) {
       const old = $('#vcPop'); if (old) old.remove();
@@ -673,6 +900,19 @@
       }
       if (m.type === 'foos') { NEED_FOOS().then(() => Foos.onMessage(m, foosCtx()), () => {}); return; }
       if (m.type === 'chat') { if (window.Chat && chatReady) Chat.onMessage(m.msg); return; }
+      if (m.type === 'farm') {
+        if (!state.farm) state.farm = { plots: m.plots || [], crops: [], seeds: {} };
+        else if (m.plots) state.farm.plots = m.plots;
+        if (s3dMounted && window.Scene3D) {
+          Scene3D.update({ state, farm: state.farm, hour: clock() });
+          if (m.uid && (!state.me || m.uid !== state.me.id) && m.plotId && m.action) {
+            Scene3D.triggerAction(m.uid, m.action, m.plotId);
+          }
+        }
+        if (farmPopPlotId) renderFarmPop(farmPopPlotId);
+        scheduleFarmTick();
+        return;
+      }
       if (m.type === 'hello') {
         if (m.cid) { liveCid = m.cid; if (window.Foos) Foos.onHello(m.cid, foosCtx()); }
         liveRetryMs = 2000; clearTimeout(liveLostT); liveLostT = 0;
@@ -691,7 +931,7 @@
       else if (m.type === 'activity') { if (m.activity) L.activities[m.uid] = m.activity; else delete L.activities[m.uid]; People.applyActivity(m.uid, m.activity); Voice.refreshZones(); }
       else if (m.type === 'status') { L.statuses[m.uid] = m.status; People.setStatus(m.uid, m.status); }
       else if (m.type === 'presence') { L.online = m.online || []; People.setOnline(L.online); updateOnline(); }
-      if (/^(hello|activity|status|presence)$/.test(m.type)) deskRefresh();
+      if (/^(hello|activity|status|presence)$/.test(m.type)) { deskRefresh(); if (s3dMounted && window.Scene3D) Scene3D.update({ state, farm: state.farm, hour: clock() }); }
       else if (m.type === 'wave') {
         const from = nameOf(m.from);
         if (!(state.me && m.from === state.me.id)) People.wave(m.to, from);
@@ -1029,9 +1269,24 @@
     const DESC = {
       facility: () => `公共设施只属于「${state.office.name}」，每件只需一人购买，本办公室的同事都能使用。`,
       pet: () => '宠物跟着你走：放出来后它们会在办公室的空地上溜达，大家都看得到，多只可以一起放出来。可以给它们起名字。',
+      seed: () => '在 3D 室外菜地种植，成熟后由系统按固定价格回收换取积分。',
       mine: () => '你兑换过的物品，以及你为本办公室添置的设施。',
     };
+    let farmShop = null;
     const draw = (items, m) => {
+      if (cat === 'seed') {
+        const crops = (farmShop && farmShop.crops) || [];
+        const seeds = (farmShop && farmShop.seeds) || {};
+        m.querySelector('.goods').innerHTML = !crops.length ? '<div class="goods-empty">这里还没有商品</div>' : crops.map(c => {
+          const own = seeds[c.key] || 0, hrs = CROP_HOURS[c.key] || Math.round(c.growMs / 3600e3);
+          return `<div class="good is-seed"><div class="pic"><span class="seed-badge">${CROP_EMOJI[c.key] || '🌱'}</span></div>
+            <div class="nm">${esc(c.name)}</div><div class="ds">${I18N.t('{} 小时成熟', hrs)} · ${I18N.t('回收 +{} 积分', c.sellPrice)}</div>
+            <div class="ft">${own > 0 ? `<span class="tag-owned">${I18N.t('已有 {} 颗', own)}</span>` : ''}<span class="price">${c.price}<small>积分</small></span><button class="btn sm" data-buy-seed="${c.key}">购买</button></div></div>`;
+        }).join('');
+        m.querySelectorAll('.cats button').forEach(b => b.classList.toggle('on', b.dataset.cat === cat));
+        m.querySelector('#shopDesc').textContent = DESC.seed();
+        return;
+      }
       const list = items.filter(i => (cat === 'mine' ? i.mine : i.category === cat));
       m.querySelector('.goods').innerHTML = !list.length ? `<div class="goods-empty">${cat === 'mine' ? '还没有兑换过东西，去其他分类逛逛吧' : '这里还没有商品'}</div>` : list.map(i => `<div class="good ${i.category === 'facility' ? 'is-fac' : ''}"><div class="pic"><img src="${Icons.uri(Icons.item(i.slug))}" alt=""></div>
         <div class="nm">${esc(i.name)}</div><div class="ds">${esc(i.description)}</div>
@@ -1046,7 +1301,9 @@
       m.querySelector('#shopDesc').textContent = DESC[cat] ? DESC[cat]() : '个人装饰跟着你走：在你加入的每个办公室，你的工位上都会摆着它（同类只摆一件）。';
     };
     if (!state.office) return toast('先进入一个办公室再逛商店');
-    const [r] = await Promise.all([oapi('/shop'), NEED_ART().catch(() => {})]);
+    const [r, fShop] = await Promise.all([oapi('/shop'), can3d() ? oapi('/farm').catch(() => null) : null, NEED_ART().catch(() => {})]);
+    farmShop = fShop; if (fShop) state.farm = fShop;
+    const shopCats = can3d() ? { ...CAT, seed: '种子' } : CAT;
     // 积分区：余额、每日领取、充值、明细都在商店里（顶栏不再显示）
     const wallet = () => {
       const me = state.me; if (!me) return '';
@@ -1058,7 +1315,7 @@
     };
     modal(`<div class="shop-head"><div><h3>商店</h3><p class="desc" style="margin:0" id="shopDesc"></p></div></div>
       <div id="walletBox">${wallet()}</div>
-      <div class="cats">${Object.entries(CAT).map(([k, v]) => `<button data-cat="${k}">${v}</button>`).join('')}</div>
+      <div class="cats">${Object.entries(shopCats).map(([k, v]) => `<button data-cat="${k}">${v}</button>`).join('')}</div>
       <div class="goods"></div>`, {
       wide: true,
       onMount(m, close) {
@@ -1076,6 +1333,23 @@
             if (v == null) return;
             toast(v ? `它现在叫「${v}」了` : '已清除名字');
             items = (await oapi('/shop')).items; draw(items, m); load(false);
+            return;
+          }
+          const buySeed = e.target.closest('[data-buy-seed]');
+          if (buySeed) {
+            if (!state.me) { authModal('login', '登录后即可兑换装饰'); return; }
+            if (state.office.role === 'viewer') { toast('旁观模式下不能购买'); return; }
+            try {
+              const res = await oapi('/farm/seeds/buy', { body: { crop: buySeed.dataset.buySeed, qty: 1 } });
+              if (res.me) state.me = res.me;
+              if (farmShop) farmShop.seeds = res.seeds;
+              if (state.farm) state.farm.seeds = res.seeds;
+              toast(I18N.t('已购买「{}」种子', res.cropName));
+              draw(items, m);
+              const bal = m.querySelector('#shopBal'); if (bal) bal.textContent = state.me.points;
+            } catch (err) {
+              toast(err.message === '积分不足' ? '积分不足，可以每日领取或充值' : err.message);
+            }
             return;
           }
           const buy = e.target.closest('[data-buy]'), eq = e.target.closest('[data-eq]'), pl = e.target.closest('[data-place]');

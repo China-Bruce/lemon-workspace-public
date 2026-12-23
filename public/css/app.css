@@ -1214,3 +1214,164 @@ body.off-office-tab :is(.trial-bar,.trial-join){display:none}
 .dropdown{transform-origin:top right;transition:opacity .16s var(--ease-out),transform .16s var(--ease-out)}
 .dropdown.os-menu{transform-origin:top left}
 @starting-style{.dropdown{opacity:0;transform:scale(.96)}}
+
+/* ---------- 3D Study Room & Shared Vegetable Garden ---------- */
+.stage.mode-3d #office,
+.stage.mode-3d #deskView,
+.stage.mode-3d #zoomCtl,
+.stage.mode-3d #legend { display: none !important; }
+.scene3d-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #DCE8E2;
+  user-select: none;
+}
+.scene3d-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.scene3d-wrap canvas:active { cursor: grabbing; }
+.s3d-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.s3d-name {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 253, 248, 0.88);
+  border: 1px solid rgba(38, 53, 45, 0.10);
+  box-shadow: 0 2px 8px rgba(30, 42, 34, 0.10);
+  font-size: 11px;
+  font-weight: 500;
+  color: #26352D;
+  white-space: nowrap;
+  will-change: transform;
+}
+.s3d-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #B9B4AC;
+  flex-shrink: 0;
+}
+.s3d-dot.on { background: #52B86A; }
+.s3d-plot-tip {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(31, 43, 36, 0.90);
+  color: #F7F5F0;
+  font-size: 12px;
+  line-height: 1.3;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.s3d-plot-tip b { font-weight: 600; }
+.s3d-plot-tip span { font-size: 11px; opacity: 0.82; }
+.s3d-plot-tip span.ready { color: #F5CE4E; opacity: 1; font-weight: 600; }
+
+.farm-pop {
+  position: fixed;
+  z-index: 42;
+  width: 276px;
+  max-width: calc(100vw - 24px);
+  padding: 14px;
+  border-radius: 16px;
+  background: rgba(255, 253, 249, 0.96);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(38, 53, 45, 0.12);
+  box-shadow: 0 14px 36px rgba(24, 36, 29, 0.18);
+  color: #26352D;
+  transition: opacity var(--t-fast, 140ms) var(--ease-out, ease-out), transform var(--t-fast, 140ms) var(--ease-out, ease-out);
+}
+.farm-pop-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.farm-pop-h h4 { margin: 0; font-size: 14px; font-weight: 600; }
+.farm-pop-x {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #6B756E;
+  font-size: 16px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.farm-pop-x:hover { background: rgba(38, 53, 45, 0.08); color: #26352D; }
+.farm-pop-sub { font-size: 12px; color: #67726A; margin: -4px 0 10px; }
+.farm-seeds { display: flex; flex-direction: column; gap: 7px; }
+.farm-seed-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: #F6F3EC;
+  border: 1px solid rgba(38, 53, 45, 0.06);
+}
+.farm-seed-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.farm-seed-nm { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.farm-seed-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.farm-seed-meta { font-size: 11px; color: #6B756E; }
+.farm-seed-own { font-size: 11px; color: #3D6B4F; font-weight: 500; }
+.farm-prog {
+  height: 7px;
+  border-radius: 999px;
+  background: #EAE5DA;
+  overflow: hidden;
+  margin: 8px 0 6px;
+}
+.farm-prog i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #74B96E, #4E9A59);
+}
+.farm-info-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #5C6760;
+}
+.good.is-seed .pic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.seed-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  background: #F3EFE6;
+}
