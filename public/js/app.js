@@ -544,6 +544,16 @@
     const wrap = $('#scene3dWrap');
     if (!wrap) return;
     wrap.hidden = false;
+    let loadingEl = wrap.querySelector('.s3d-loading');
+    if (!s3dMounted) {
+      if (!loadingEl) {
+        loadingEl = document.createElement('div');
+        loadingEl.className = 's3d-loading';
+        loadingEl.innerHTML = '<i></i><span>正在加载 3D 场景…</span>';
+        wrap.appendChild(loadingEl);
+      }
+      loadingEl.hidden = false;
+    }
     try {
       const [, f] = await Promise.all([NEED_3D(), state.farm ? Promise.resolve(state.farm) : oapi('/farm').catch(() => null)]);
       if (!is3d()) return;
@@ -556,11 +566,14 @@
             if (d && d.user) personMenu(d.user.id, ev);
             else if (state.me && !hasSeat()) claimDesk(deskId);
           },
+          onPersonMenu: (uid, ev) => { if (deskOf(uid)) personMenu(uid, ev); },
         });
         s3dMounted = true;
       }
       Scene3D.update({ state, farm: state.farm, skin: skinOf(), hour: clock(), clockOff: musicOff });
       Scene3D.resize();
+      if (Scene3D.setPaused) Scene3D.setPaused(false);
+      if (loadingEl) loadingEl.hidden = true;
       scheduleFarmTick();
     } catch (err) {
       console.error('Scene3D init failed:', err);
@@ -580,6 +593,8 @@
     const on3d = is3d();
     stage.classList.toggle('mode-3d', on3d);
     if (on3d) {
+      // 3D 模式也要算出 officeInfo（右键人物菜单要知道办公室有哪些公共设施）
+      officeInfo = Office.render($('#office'), { sceneId: o.sceneId, desks: state.desks, me: state.me, facilities: o.facilities || {}, logo: o.logo, siteName: state.config.siteName, view: state.me && state.me.prefView, skin: skinOf() });
       renderViewCtl();
       render3dScene();
       return;
@@ -626,6 +641,35 @@
   setInterval(() => { if (deskOn() && !document.hidden && sigOf() !== deskSig) deskRefresh(); }, 1000);
   window.addEventListener('resize', () => { if (deskOn()) deskRefresh(); });
   function curView() { const sc = curScene(); return deskOn() ? 'desk' : sc ? Scenes.viewFor(sc, state.me && state.me.prefView) : 'iso'; }
+  // v0.31：底部语音条如果和左下角图例 / 右下角控件在同一行相碰，就在可用空隙里挪开
+  function layoutBottom() {
+    const dock = $('#voiceDock'); if (!dock) return;
+    dock.classList.remove('vd-shift'); dock.style.removeProperty('--vd-dx');
+    if (dock.hidden || !dock.getClientRects().length || innerWidth <= 760) return;
+    const stage = $('#officeView'); if (!stage) return;
+    const sr = stage.getBoundingClientRect();
+    const d = dock.getBoundingClientRect();
+    const vis = el => el && !el.hidden && el.getClientRects().length;
+    const sameRow = r => Math.min(r.bottom, d.bottom) - Math.max(r.top, d.top) > 1;
+    let leftLimit = sr.left + 12, rightLimit = sr.right - 12;
+    const legend = $('#legend');
+    if (vis(legend)) { const r = legend.getBoundingClientRect(); if (sameRow(r)) leftLimit = Math.max(leftLimit, r.right + 12); }
+    for (const sel of ['#viewCtl', '#zoomCtl']) {
+      const el = $(sel); if (!vis(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (sameRow(r) && r.left > d.left) rightLimit = Math.min(rightLimit, r.left - 12);
+    }
+    const chat = $('#chatCol');
+    if (vis(chat) && stage.classList.contains('chat-open')) { const r = chat.getBoundingClientRect(); if (sameRow(r)) rightLimit = Math.min(rightLimit, r.left - 12); }
+    let dx = 0;
+    if (d.right > rightLimit) dx = rightLimit - d.right;
+    if (d.left + dx < leftLimit) dx = leftLimit - d.left;
+    if (Math.abs(dx) > 0.5) { dock.style.setProperty('--vd-dx', dx.toFixed(1) + 'px'); dock.classList.add('vd-shift'); }
+  }
+  let layoutBottomT = 0;
+  const scheduleBottom = () => { cancelAnimationFrame(layoutBottomT); layoutBottomT = requestAnimationFrame(layoutBottom); };
+  addEventListener('resize', scheduleBottom);
+
   function renderViewCtl() {
     const el = $('#viewCtl'), sc = curScene();
     if (!el) return;
@@ -648,6 +692,7 @@
       <button class="vc-skin ${sk ? '' : 'def'}" data-vcskin aria-label="皮肤" data-tip="皮肤" style="--a:${T.wallB[0]};--b:${T.floor[1]}"></button>`;
     if (pop) { el.appendChild(pop); skinPopSync(pop); }
     if (window.Music) Music.reattach(el);
+    scheduleBottom();
   }
   const skinPopSync = p => p.querySelectorAll('.sw').forEach(x => x.classList.toggle('on', x.dataset.skin === (mySkin() || '')));
   function skinPop(anchor) {
@@ -735,6 +780,9 @@
     e.preventDefault(); personMenu(uid, e);
   });
 
+  // 3D 模式：菜单操作后立刻把最新状态同步给 3D 场景，人物马上开始做动作
+  function sync3dNow() { if (s3dMounted && window.Scene3D) Scene3D.update({ state, farm: state.farm, skin: skinOf(), hour: clock(), clockOff: musicOff }); }
+
   // ---------- 右键菜单 ----------
   const MY_ACTS = [
     ['coffee', '☕', '倒咖啡', '去咖啡机倒一杯，倒完自动回工位'],
@@ -760,7 +808,14 @@
     if (npc) {
       body += `<p class="ctx-note">体验办公室里的示例同事，不是真实用户</p><button class="ctx-it" data-work><span class="ic">📊</span>查看今日工作</button>`;
     } else if (mine) {
-      const seated = !cur.mode || cur.mode === 'seat';
+      let seated = !cur.mode || cur.mode === 'seat';
+      // 一直停在 3D 时 2D 人物层没有挂载，People 不知道位置：改用服务器上的活动和 3D 场景的状态判断是否离开了工位
+      if (is3d() && !People.get(uid)) {
+        const act = state.live && state.live.activities && state.live.activities[uid];
+        const d3 = window.Scene3D && Scene3D.getDebugState && Scene3D.getDebugState();
+        const c3 = d3 && d3.characters && d3.characters[uid];
+        seated = !act || act.type === 'return' || !!(c3 && c3.mode === 'desk');
+      }
       // 先「状态」后「活动」
       body += `<div class="ctx-sec">状态</div><div class="ctx-st">${Object.entries(People.STATUS).map(([k, v]) => `<button data-st="${k}" class="${st === k ? 'on' : ''}" style="--c:${v.c}">${v.t}</button>`).join('')}</div>`
         + (st ? `<button class="ctx-it sm" data-st=""><span class="ic">✕</span>清除状态</button>` : '');
@@ -796,13 +851,15 @@
           People.syncClock(r.now);
           if (state.live) { if (r.activity) state.live.activities[uid] = r.activity; else delete state.live.activities[uid]; }
           People.applyActivity(uid, r.activity);
+          sync3dNow();
         } else if (b.dataset.st !== undefined) {
           const r = await oapi('/status', { body: { status: b.dataset.st } });
           if (state.live) state.live.statuses[uid] = r.status;
           People.setStatus(uid, r.status);
+          sync3dNow();
         } else if (b.hasAttribute('data-wave')) {
           await oapi('/wave', { body: { to: uid } });
-          People.wave(uid, UI.dn(me)); toast(`你向 ${UI.dn(d.user)} 打了个招呼 👋`);
+          People.wave(uid, UI.dn(me)); if (s3dMounted && window.Scene3D) Scene3D.triggerWave(me.id); toast(`你向 ${UI.dn(d.user)} 打了个招呼 👋`);
         } else if (b.hasAttribute('data-work')) {
           await openGanttFor(uid);
         } else if (b.hasAttribute('data-report')) {
@@ -866,7 +923,7 @@
   }
   function chatSetOpen(open, save) {
     chatOpen = !!open && chatOn;
-    const apply = () => { $('#officeView').classList.toggle('chat-open', chatOpen); document.body.classList.toggle('chat-open', chatOpen); };
+    const apply = () => { $('#officeView').classList.toggle('chat-open', chatOpen); document.body.classList.toggle('chat-open', chatOpen); scheduleBottom(); setTimeout(scheduleBottom, 420); };
     if (save) chatFlip(apply); else apply();
     const tab = $('#chatTab'), tip = I18N.t(chatOpen ? '收起聊天' : '打开聊天'); tab.setAttribute('aria-expanded', String(chatOpen)); tab.title = tip; tab.setAttribute('aria-label', tip);
     if (save && chatOn && !narrowScreen()) { try { localStorage.setItem(chatKey(), chatOpen ? '1' : '0'); } catch (e) { /* 隐私模式 */ } }
@@ -2383,7 +2440,7 @@
     const spk = () => { const on = new Set(v.members.filter(p => p.speaking).map(p => p.uid)); d.querySelectorAll('.va').forEach(b => b.classList.toggle('spk', on.has(+b.dataset.vuid))); };
     const key = cls + '\n' + html + '\n' + (window.I18N ? I18N.lang : '');
     if (d._key === key) return spk();
-    d._key = key; d.className = cls; d.innerHTML = html; spk();
+    d._key = key; d.className = cls; d.innerHTML = html; spk(); scheduleBottom();
     const j = d.querySelector('#vJoin'); if (j) j.onclick = () => Voice.join();
     const mi = d.querySelector('#vMic'); if (mi) mi.onclick = () => Voice.toggleMute();
     const lv = d.querySelector('#vLeave'); if (lv) lv.onclick = () => Voice.leave();
@@ -2686,6 +2743,9 @@
     applyBrand(r.config.siteName);
     document.title = `${r.office.name} · ${r.config.siteName || 'Lemon Workspace'}`;
     if (artMissing()) NEED_ART().catch(() => {}); // 有人摆了新物品：物品图和成员 / 商店一起下载，不等第一次绘制
+    // 开启 3D 的办公室：一拿到办公室信息就开始下载 3D 脚本，和成员 / 商店请求并行，不等 2D 画完
+    syncMode3dPref();
+    if (is3d() && !window.Scene3D) NEED_3D().catch(() => {});
     const [ms, shop] = await Promise.all([oapi('/members').catch(() => null), r.office.role !== 'viewer' ? oapi('/shop') : null]); // 两个请求并行
     if (ms) memberMap = Object.fromEntries(ms.members.map(u => [u.id, u]));
     musicItems = shop ? shop.items.filter(i => i.category === 'music' && i.owned) : [];

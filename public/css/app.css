@@ -1376,6 +1376,8 @@ body.off-office-tab :is(.trial-bar,.trial-join){display:none}
   background: #F3EFE6;
 }
 
+.s3d-st { display: inline-flex; align-items: center; gap: 3px; font-style: normal; font-size: 10px; font-weight: 600; margin-left: 2px; }
+.s3d-st i { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
 .s3d-act {
   font-style: normal;
   font-size: 10px;
@@ -1384,3 +1386,23 @@ body.off-office-tab :is(.trial-bar,.trial-join){display:none}
   border-left: 1px solid rgba(38, 53, 45, 0.14);
 }
 .farm-water-row { margin-top: 10px; }
+
+/* v0.31：底部浮动控件不再互相重叠 */
+@media (min-width:761px){
+  /* 视角 / 2D·3D / 皮肤 控件抬到语音条上方一行，右侧贴边 */
+  .view-ctl{bottom:80px}
+  .stage .zoom-ctl{bottom:132px}
+}
+@media (max-width:760px){
+  /* 顶部视角控件给右上角聊天按钮留出位置，放不下时换行 */
+  .view-ctl{max-width:calc(100% - 62px);flex-wrap:wrap;row-gap:6px}
+  /* 手机上聊天是底部抽屉：打开时语音条挪到抽屉上方 */
+  .stage.chat-open .voice-dock{bottom:calc(min(52dvh, 380px) + 20px + env(safe-area-inset-bottom))}
+}
+.voice-dock.vd-shift{transform:translateX(calc(-50% + var(--vd-dx, 0px)))}
+.s3d-loading{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--muted);font-size:12.5px;letter-spacing:.02em;pointer-events:none;z-index:3}
+.s3d-loading[hidden]{display:none}
+.s3d-loading i{width:22px;height:22px;border-radius:50%;border:2px solid rgba(38,53,45,.12);border-top-color:var(--sage, #6F9A7B);animation:s3dspin .8s linear infinite}
+@keyframes s3dspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.s3d-loading i{animation-duration:2s}}
+@media (max-width:760px){ .stage.chat-open .legend{visibility:hidden} }

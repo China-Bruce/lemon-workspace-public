@@ -1,3 +1,4 @@
+// v0.31 3D 端到端测试：人脸、鹦鹉收翅、白板图案、窗光、书柜防闪烁、右键人物动作菜单、底部控件不重叠、性能
 // v0.30 3D 端到端测试：默认进 3D、2D/3D 切换、室内布局与皮肤颜色同步、日常活动（倒咖啡）、8 块长方形菜地、播种→浇水（水壶+湿润土壤）→收获回收
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -6,7 +7,8 @@ import { testServer } from './_server.mjs';
 const ok = (c, m) => { assert(c, m); console.log('  ✓', m); };
 
 // FARM_TIME_SCALE=0.00035 => lettuce 3h = 3.78s (enough time to water before maturity!)
-const { BASE } = await testServer({ env: { OFFICE_3D_SLUGS: '*', FARM_TIME_SCALE: '0.00035' } });
+const testServerRef = testServer({ env: { OFFICE_3D_SLUGS: '*', FARM_TIME_SCALE: '0.00035' } });
+const { BASE } = await testServerRef;
 const browser = await chromium.launch({
   headless: true,
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'],
@@ -144,10 +146,128 @@ try {
   const afterHarvest = await page.evaluate(async slug => (await fetch(`/api/o/${slug}/`).then(r => r.json())).me.points, setup.slug);
   ok(afterHarvest === 115, `成熟后采摘并由系统按固定价回收 +35 积分（80 → ${afterHarvest}）`);
 
+
+  // ---------- v0.31 ----------
+  const { DatabaseSync } = await import('node:sqlite');
+  const srv = await testServerRef;
+  if (srv.DB) new DatabaseSync(srv.DB).prepare('UPDATE users SET points = 5000').run();
+  await page.evaluate(async slug => {
+    const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.json());
+    const shop = await fetch(`/api/o/${slug}/shop`).then(r => r.json());
+    for (const s of ['f_water', 'f_sofa', 'f_meeting', 'f_bookshelf', 'f_whiteboard', 'pet_parrot']) {
+      const it = shop.items.find(i => i.slug === s);
+      if (it) await post(`/api/o/${slug}/shop/buy`, { itemId: it.id });
+    }
+  }, setup.slug);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForSelector('#scene3dWrap canvas', { timeout: 15000 });
+  await page.waitForTimeout(2500);
+  let dbg = await page.evaluate(() => window.Scene3D.getDebugState());
+  const face = dbg.characters[setup.uid].face || {};
+  ok(face.shine === 2 && face.brow === 2 && face.nose === 1 && face.smile === 1, `3D 人物有清晰五官：眼睛高光 ${face.shine}、眉毛 ${face.brow}、鼻子 ${face.nose}、微笑 ${face.smile}`);
+  ok(dbg.parrots.length >= 1, `办公室里有鹦鹉（${dbg.parrots.length} 只）`);
+  let sawFolded = false, sawSpread = false;
+  for (let i = 0; i < 120 && !(sawFolded && sawSpread); i++) {
+    const ps = (await page.evaluate(() => window.Scene3D.getDebugState())).parrots;
+    for (const q of ps) { if (q.mode === 'perch' && q.folded) sawFolded = true; if (q.mode === 'fly' && !q.folded) sawSpread = true; }
+    await page.waitForTimeout(150);
+  }
+  ok(sawFolded, '鹦鹉停靠时翅膀向后收拢');
+  ok(sawSpread, '鹦鹉飞行时翅膀展开');
+  dbg = await page.evaluate(() => window.Scene3D.getDebugState());
+  ok(dbg.room.whiteboard && dbg.room.whiteboard.art, '墙上白板贴有与 2D 一致的图案纹理');
+  ok(dbg.room.sunlight.length > 0 && dbg.room.sunlight.every(s => s.visible && s.opacity > 0.1), `白天窗外阳光照进室内（${dbg.room.sunlight.length} 扇窗）`);
+  await page.evaluate(() => window.Scene3D.update({ hour: 23 }));
+  const night = (await page.evaluate(() => window.Scene3D.getDebugState())).room.sunlight;
+  ok(night.every(s => !s.visible), '夜里窗光隐藏');
+  await page.evaluate(() => window.Scene3D.update({ hour: new Date().getHours() }));
+  const bs = dbg.room.bookshelf;
+  ok(bs && bs.offset >= 0.03 && bs.coplanar === 0, `书柜离墙 ${bs && bs.offset}m，部件之间没有共面重叠（${bs && bs.coplanar}）`);
+
+  // 右键 3D 人物 → 动作菜单 → 倒咖啡
+  await page.evaluate(async slug => { await fetch(`/api/o/${slug}/activity`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'return' }) }); }, setup.slug);
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => window.Scene3D.focus('indoor'));
+  await page.waitForTimeout(1200);
+  const meScreen = async () => (await page.evaluate(() => window.Scene3D.getDebugState())).characters[setup.uid];
+  let c0 = await meScreen();
+  const prevented = await page.evaluate(([x, y]) => { const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 }); document.elementFromPoint(x, y).dispatchEvent(e); return e.defaultPrevented; }, [c0.screen.x, c0.screen.y]);
+  await page.mouse.click(c0.screen.x, c0.screen.y, { button: 'right' });
+  await page.waitForSelector('#ctx', { timeout: 5000 });
+  const menuActs = await page.evaluate(() => [...document.querySelectorAll('#ctx [data-act]')].map(b => b.dataset.act));
+  ok(prevented && menuActs.includes('coffee'), `右键 3D 人物：阻止浏览器菜单并弹出人物动作菜单（${menuActs.join('/')}）`);
+  const actResp = page.waitForResponse(r => r.url().includes('/activity') && r.request().method() === 'POST', { timeout: 5000 });
+  await page.click('#ctx [data-act="coffee"]');
+  const ar = await actResp;
+  ok(ar.status() === 200, `菜单「倒咖啡」调用活动接口成功（HTTP ${ar.status()}）`);
+  let moved = false, sawCoffee = false;
+  for (let i = 0; i < 20; i++) {
+    const c = await meScreen();
+    if (c.act === 'coffee') sawCoffee = true;
+    if (Math.hypot(c.pos.x - c0.pos.x, c.pos.z - c0.pos.z) > 0.3) { moved = true; break; }
+    await page.waitForTimeout(150);
+  }
+  ok(sawCoffee && moved, '3D 人物立刻起身去倒咖啡（离开工位走动）');
+
+  // 性能：像素比上限、切回 2D 后动画循环停止
+  const pr = await page.evaluate(() => { const c = document.querySelector('#scene3dWrap canvas'); return { pr: window.devicePixelRatio, w: c.width, css: c.getBoundingClientRect().width }; });
+  ok(pr.w <= Math.ceil(pr.css * 1.5) + 1, `3D 像素比上限 1.5（画布 ${pr.w}px / CSS ${pr.css.toFixed(0)}px）`);
+  await page.click('[data-mode3d="0"]');
+  await page.waitForTimeout(600);
+  ok(await page.evaluate(() => !window.Scene3D.getDebugState()), '切回 2D 后 3D 场景卸载，动画循环停止');
+  await page.click('[data-mode3d="1"]');
+  await page.waitForSelector('#scene3dWrap canvas', { timeout: 10000 });
+  await page.waitForTimeout(1200);
+
+  // 底部控件不重叠：桌面 1440 / 1280 / 1024，手机 390 / 375，2D 与 3D，聊天栏展开与收起
+  const storage = await ctx.storageState();
+  const overlapCheck = () => {
+    const sels = ['#viewCtl', '#voiceDock', '#legend', '#zoomCtl', '#chatTab', '#chatCol'];
+    const vis = el => el && !el.hidden && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden' && +getComputedStyle(el).opacity > 0.05;
+    const boxes = [];
+    for (const s of sels) {
+      const el = document.querySelector(s);
+      if (s === '#chatCol' && !document.querySelector('#officeView').classList.contains('chat-open')) continue;
+      if (!vis(el)) continue;
+      if (s === '#viewCtl') { for (const ch of el.children) if (vis(ch) && ch.id !== 'vcPop') boxes.push({ id: s + '>' + (ch.className || ch.tagName), r: ch.getBoundingClientRect() }); }
+      else boxes.push({ id: s, r: el.getBoundingClientRect() });
+    }
+    const bad = [];
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i].r, b = boxes[j].r;
+      const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left), oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (ox > 1 && oy > 1) bad.push(`${boxes[i].id}<>${boxes[j].id}`);
+    }
+    for (const b of boxes) if (b.r.left < -1 || b.r.right > innerWidth + 1) bad.push(`${b.id} 超出屏幕`);
+    return bad;
+  };
+  const overlapFails = [];
+  let combos = 0;
+  for (const [w, h] of [[1440, 900], [1280, 800], [1024, 768], [390, 844], [375, 667]]) {
+    for (const mode of ['3d', '2d']) {
+      for (const chat of ['open', 'closed']) {
+        const c2 = await browser.newContext({ viewport: { width: w, height: h }, storageState: storage, hasTouch: w < 500 });
+        const p2 = await c2.newPage();
+        await p2.goto(`${BASE}/o/${setup.slug}`, { waitUntil: 'networkidle' });
+        await p2.waitForTimeout(1600);
+        if (mode === '2d') { await p2.click('[data-mode3d="0"]'); await p2.waitForTimeout(900); }
+        const open = await p2.evaluate(() => document.querySelector('#officeView').classList.contains('chat-open'));
+        if (chat === 'closed' && open) { await p2.click('#chatClose'); await p2.waitForTimeout(700); }
+        if (chat === 'open' && !open && await p2.locator('#chatTab').isVisible()) { await p2.click('#chatTab'); await p2.waitForTimeout(700); }
+        await p2.waitForTimeout(300);
+        const bad = await p2.evaluate(overlapCheck);
+        combos++;
+        if (bad.length) overlapFails.push(`${w}x${h} ${mode} chat-${chat}: ${bad.join(', ')}`);
+        await c2.close();
+      }
+    }
+  }
+  ok(overlapFails.length === 0, `${combos} 种组合下底部 / 浮动控件互不重叠${overlapFails.length ? '：' + overlapFails.join('；') : ''}`);
+
   ok(consoleErrors.length === 0, `全程 0 控制台报错（实际：${consoleErrors.length}）`);
   ok(externalReqs.length === 0, `全程 0 外网/CDN 请求（实际：${externalReqs.length}）`);
 
-  console.log('\n✓ v0.30 3D 端到端 Playwright 验证全部通过');
+  console.log('\n✓ v0.31 3D 端到端 Playwright 验证全部通过');
 } finally {
   await browser.close();
 }
