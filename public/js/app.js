@@ -349,8 +349,8 @@
   const can3d = () => !!(state.office && state.office.has3d && !sceneHidden());
   const mode3dKey = () => 'lw_mode3d:' + (state.me ? state.me.id : '0');
   let mode3d = false, mode3dLoadedUid = null, s3dMounted = false, farmRefreshT = 0, farmPopPlotId = null;
-  const CROP_EMOJI = { lettuce: '🥬', radish: '🥕', tomato: '🍅', strawberry: '🍓' };
-  const CROP_HOURS = { lettuce: 3, radish: 6, tomato: 12, strawberry: 24 };
+  const CROP_EMOJI = { lettuce: '🥬', radish: '🥕', tomato: '🍅', corn: '🌽', eggplant: '🍆', strawberry: '🍓' };
+  const CROP_HOURS = { lettuce: 3, radish: 6, tomato: 12, corn: 16, eggplant: 20, strawberry: 24 };
 
   function syncMode3dPref() {
     const uid = state.me ? state.me.id : null;
@@ -463,7 +463,7 @@
         <div class="farm-info-meta"><span>${I18N.t('生长进度 {}%', pct)}</span><span>${remain}</span></div>
         ${waterBtn ? `<div class="farm-water-row">${waterBtn}</div>` : ''}
         ${plot.mature && mine ? `<div style="margin-top:10px"><button class="btn sm" style="width:100%" data-fp-harvest="${plotId}">采摘并回收 +${c.sellPrice} 积分</button></div>` : ''}
-        ${!mine && plot.mature ? `<div class="farm-pop-sub" style="margin:8px 0 0">这是别人种的菜，不能采摘哦</div>` : ''}`;
+        ${!mine && plot.mature && isMember ? `<div style="margin-top:10px"><button class="btn sm" style="width:100%" data-fp-harvest="${plotId}">🤝 帮摘 (+${Math.floor(Math.max(0, c.sellPrice - (c.price ?? c.seedPrice ?? 0)) / 2)} 积分)</button></div><div class="farm-pop-sub" style="margin:6px 0 0">成熟的菜大家都能摘，除去成本后收益和种植者一人一半</div>` : ''}`;
     }
 
     pop.hidden = false;
@@ -521,7 +521,8 @@
         if (state.me) Scene3D.triggerAction(state.me.id, 'harvest', plotId);
       }
       scheduleFarmTick();
-      toast(I18N.t('收获了「{}」，系统回收获得 +{} 积分', r.cropName, r.earned));
+      if (r.harvestedByOther) toast(`摘了 ${r.planterName || '同事'} 成熟的${r.cropName}，除去成本收益平分，你得 +${r.pickerEarned} 积分，对方得 +${r.planterEarned} 积分`);
+      else toast(I18N.t('收获了「{}」，系统回收获得 +{} 积分', r.cropName, r.earned));
     } catch (err) {
       toast(err.message);
     }
@@ -993,6 +994,13 @@
         }
         if (farmPopPlotId) renderFarmPop(farmPopPlotId);
         scheduleFarmTick();
+        // 别人摘了我成熟的菜：成本 + 一半收益到账，立即更新积分并提示
+        if (m.action === 'harvest' && m.harvestedByOther && state.me && m.planterId === state.me.id && m.uid !== state.me.id) {
+          if (typeof m.planterBalance === 'number') state.me.points = m.planterBalance;
+          renderTop();
+          const bal = $('#shopBal'); if (bal) bal.textContent = state.me.points;
+          toast(`${m.pickerName || '同事'} 摘了你成熟的${m.cropName || '菜'}，成本+一半收益共 +${m.planterEarned} 积分已到账`);
+        }
         return;
       }
       if (m.type === 'hello') {

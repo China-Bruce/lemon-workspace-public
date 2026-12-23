@@ -144,7 +144,7 @@ try {
   }
 
   const afterHarvest = await page.evaluate(async slug => (await fetch(`/api/o/${slug}/`).then(r => r.json())).me.points, setup.slug);
-  ok(afterHarvest === 115, `成熟后采摘并由系统按固定价回收 +35 积分（80 → ${afterHarvest}）`);
+  ok(afterHarvest === 110, `成熟后采摘并由系统按固定价回收 +20 积分（90 → ${afterHarvest}）`);
 
 
   // ---------- v0.31 ----------
@@ -264,10 +264,99 @@ try {
   }
   ok(overlapFails.length === 0, `${combos} 种组合下底部 / 浮动控件互不重叠${overlapFails.length ? '：' + overlapFails.join('；') : ''}`);
 
+
+  // ---------- v0.32 ----------
+  // 上传头像照片后，3D 脸上也不贴照片，仍然显示五官；头部不转向镜头
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwADecGA/n8/K3kBBQEAAAAfFcSJAAAAUk5ErkJggg==', 'base64');
+  const upPhoto = await page.evaluate(async b64 => {
+    const bin = Uint8Array.from(atob(b64), ch => ch.charCodeAt(0));
+    const r = await fetch('/api/me/photo', { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: bin });
+    return r.status;
+  }, png.toString('base64'));
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForSelector('#scene3dWrap canvas', { timeout: 15000 });
+  await page.waitForTimeout(2500);
+  const photoState = await page.evaluate(async () => (await fetch('/api/me').then(r => r.json())).me.photo);
+  const f2 = (await page.evaluate(() => window.Scene3D.getDebugState())).characters;
+  const anyPhoto = Object.values(f2).some(c => c.face && c.face.photo);
+  const allFaces = Object.values(f2).every(c => c.face && c.face.shine === 2 && c.face.nose === 1 && c.face.smile === 1);
+  const headsStraight = Object.values(f2).every(c => Math.abs(c.headYaw || 0) < 0.01);
+  ok(upPhoto === 200 && photoState && !anyPhoto && allFaces, '上传头像照片后 3D 人物脸上没有照片贴纸，仍然显示眼睛、鼻子、微笑');
+  ok(headsStraight, '3D 人物头部不转向镜头，顺着身体朝向（headYaw = 0）');
+
+  // 种子商店：6 种作物，回收价都不超过 100
+  await page.click('#actions [data-act="shop"]');
+  await page.waitForSelector('.cats button[data-cat="seed"]', { timeout: 5000 });
+  await page.click('.cats button[data-cat="seed"]');
+  await page.waitForSelector('.good.is-seed', { timeout: 5000 });
+  const seedCards = await page.evaluate(() => [...document.querySelectorAll('.good.is-seed')].map(g => ({ name: g.querySelector('.nm').textContent.trim(), ds: g.querySelector('.ds').textContent })));
+  const farmCrops = await page.evaluate(async slug => (await fetch('/api/o/' + slug + '/farm').then(r => r.json())).crops, setup.slug);
+  ok(seedCards.length === 6 && ['玉米', '茄子'].every(n => seedCards.some(c => c.name === n)), '种子商店显示 6 种作物，包括玉米和茄子：' + seedCards.map(c => c.name).join('、'));
+  ok(farmCrops.every(c => c.sellPrice <= 100), '所有作物回收价 ≤ 100（' + farmCrops.map(c => c.name + c.sellPrice).join('、') + '）');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+
+  // 另一个成员来摘我成熟的菜
+  const ctxB = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const pb = await ctxB.newPage();
+  const bErrors = [];
+  pb.on('console', m => { if (m.type() === 'error') bErrors.push(m.text() + ' ' + ((m.location() || {}).url || '')); });
+  pb.on('pageerror', e => bErrors.push(String(e)));
+  await pb.goto(BASE, { waitUntil: 'domcontentloaded' });
+  const invite = await page.evaluate(async slug => (await fetch('/api/o/' + slug).then(r => r.json())).office.inviteCode, setup.slug);
+  const bUser = await pb.evaluate(async code => {
+    const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.json());
+    const reg = await post('/api/register', { username: 'e2e3dv32b', password: 'pass1234', avatar: 'a2', agree: true, email: 'e2e3dv32b@example.com' });
+    const j = await post('/api/join', { code });
+    return { uid: reg.me.id, join: j };
+  }, invite);
+  await page.evaluate(async slug => { await fetch('/api/o/' + slug + '/farm/plant', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plotId: 4, crop: 'tomato', autoBuy: true }) }); }, setup.slug);
+  const aBefore = await page.evaluate(async () => (await fetch('/api/me').then(r => r.json())).me.points);
+  await pb.goto(BASE + '/o/' + setup.slug, { waitUntil: 'networkidle' });
+  await pb.waitForSelector('#scene3dWrap canvas', { timeout: 15000 });
+  await pb.waitForTimeout(1500);
+  // 未成熟时不能摘
+  const earlyB = await pb.evaluate(async slug => (await fetch('/api/o/' + slug + '/farm/harvest', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plotId: 4 }) })).status, setup.slug);
+  ok(earlyB === 400, '别人种的菜没成熟时不能摘（HTTP ' + earlyB + '）');
+  for (let i = 0; i < 200; i++) {
+    const m = await pb.evaluate(async slug => (await fetch('/api/o/' + slug + '/farm').then(r => r.json())).plots[3].mature, setup.slug);
+    if (m) break;
+    await pb.waitForTimeout(200);
+  }
+  await pb.evaluate(() => window.Scene3D.clickPlot(4));
+  await pb.waitForSelector('#farmPop [data-fp-harvest="4"]', { timeout: 5000 });
+  const helpTxt = await pb.$eval('#farmPop [data-fp-harvest="4"]', b => b.textContent);
+  ok(/帮摘/.test(helpTxt) && /\+12/.test(helpTxt), '别人成熟的菜地弹出「' + helpTxt.trim() + '」按钮');
+  const bBefore = await pb.evaluate(async () => (await fetch('/api/me').then(r => r.json())).me.points);
+  await pb.click('#farmPop [data-fp-harvest="4"]');
+  let bent = false;
+  for (let i = 0; i < 60; i++) {
+    const c = (await pb.evaluate(() => window.Scene3D.getDebugState())).characters[bUser.uid];
+    if (c && (c.state === 'walkToPlot' || c.state === 'bendHarvest')) bent = true;
+    const crop = await pb.evaluate(async slug => (await fetch('/api/o/' + slug + '/farm').then(r => r.json())).plots[3].crop, setup.slug);
+    if (crop === null && bent) break;
+    await pb.waitForTimeout(120);
+  }
+  const bAfter = await pb.evaluate(async () => (await fetch('/api/me').then(r => r.json())).me.points);
+  let aAfter = aBefore;
+  for (let i = 0; i < 30; i++) {
+    aAfter = await page.evaluate(async () => (await fetch('/api/me').then(r => r.json())).me.points);
+    if (aAfter !== aBefore) break;
+    await page.waitForTimeout(150);
+  }
+  const cleared = await pb.evaluate(async slug => (await fetch('/api/o/' + slug + '/farm').then(r => r.json())).plots[3].crop, setup.slug);
+  ok(cleared === null && bAfter === bBefore + 12, 'B 摘了 A 成熟的番茄：菜地清空，B 得到净收益一半 +12（' + bBefore + ' → ' + bAfter + '）');
+  ok(aAfter === aBefore + 42, '种植者 A 收到成本 + 一半收益 +42（' + aBefore + ' → ' + aAfter + '）');
+  ok(bent, 'B 的 3D 人物走过去弯腰采摘');
+  const bReal = bErrors.filter(e => !/status of 400/.test(e) || !/farm\/harvest/.test(e));
+  bErrors.length = 0; bErrors.push(...bReal);
+  ok(bErrors.length === 0, 'B 端 0 控制台报错（实际：' + bErrors.length + ' ' + bErrors.join(' | ') + '）');
+  await ctxB.close();
+
   ok(consoleErrors.length === 0, `全程 0 控制台报错（实际：${consoleErrors.length}）`);
   ok(externalReqs.length === 0, `全程 0 外网/CDN 请求（实际：${externalReqs.length}）`);
 
-  console.log('\n✓ v0.31 3D 端到端 Playwright 验证全部通过');
+  console.log('\n✓ v0.32 3D 端到端 Playwright 验证全部通过');
 } finally {
   await browser.close();
 }

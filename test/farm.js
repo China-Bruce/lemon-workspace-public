@@ -1,3 +1,4 @@
+// 3D 室外公共菜地单元测试（v0.32：6 种作物、收益 ≤ 100、成熟后别人可摘并平分净收益）
 // 3D 室外公共菜地单元测试（v0.30）：8 块长方形菜地、买种子、播种、浇水加速与冷却、同事帮浇水、成熟校验、收获回收、SSE 广播与权限隔离
 const assert = require('assert');
 const { spawn } = require('child_process');
@@ -79,6 +80,14 @@ async function reg(base, name) {
   ok(farmMod.PLOT_COUNT === 8, 'PLOT_COUNT 为 8 块长方形菜地');
   ok(farmMod.enabledFor('6w46nnm') === true, '默认对 6w46nnm 开启 3D 与菜地');
   ok(farmMod.enabledFor('other99') === false, '默认对其他办公室关闭 3D 与菜地');
+  const want = { lettuce: [10, 20, 3], radish: [20, 36, 6], tomato: [30, 54, 12], corn: [40, 72, 16], eggplant: [45, 85, 20], strawberry: [50, 100, 24] };
+  ok(farmMod.CROPS.length === 6 && Object.keys(want).every(k => farmMod.CROP_MAP[k]), '共 6 种作物：生菜、萝卜、番茄、玉米、茄子、草莓');
+  for (const c of farmMod.CROPS) {
+    const w = want[c.key];
+    ok(w && c.price === w[0] && c.sellPrice === w[1] && c.growMs === w[2] * 3600e3, c.name + '：种子 ' + c.price + '，回收 ' + c.sellPrice + '，' + (c.growMs / 3600e3) + ' 小时');
+    ok(c.sellPrice <= 100 && c.sellPrice - c.price <= 100, c.name + ' 回收价与净收益都不超过 100');
+    ok((c.sellPrice - c.price) % 2 === 0, c.name + ' 净收益是偶数，平分不会有零头');
+  }
 
   // FARM_TIME_SCALE=0.00025 => lettuce 3h = 2.7s, water cooldown 30m = 0.45s
   console.log('2) 8 块菜地完整闭环 + 浇水加速 + 冷却 + 同事帮浇水 + SSE');
@@ -107,7 +116,7 @@ async function reg(base, name) {
     // Buy seed & plant on plot #5
     const startPts = A.me.points;
     const buy1 = await A.o('/farm/seeds/buy', { crop: 'lettuce', qty: 1 });
-    ok(buy1.status === 200 && buy1.balance === startPts - 20 && buy1.seeds.lettuce === 1, '买生菜种子扣 20 积分');
+    ok(buy1.status === 200 && buy1.balance === startPts - 10 && buy1.seeds.lettuce === 1, '买生菜种子扣 10 积分');
 
     const sb = await openSse(S.base, B.cookie, `/api/o/${B.slug}/events`);
     await sb.wait(m => m.type === 'hello');
@@ -146,16 +155,34 @@ async function reg(base, name) {
     // Mature plot cannot be watered again
     ok((await A.o('/farm/water', { plotId: 5 })).status === 400, '已成熟作物无需再浇水（400）');
 
-    // B cannot harvest A's mature plot #5
-    ok((await B.o('/farm/harvest', { plotId: 5 })).status === 403, 'B 不能采摘 A 种的菜（403）');
+    // B harvests A's mature plot #5: cost back to A + net profit split
+    const ptsA0 = (await A.o('/')).me.points, ptsB0 = (await B.o('/')).me.points;
+    const hvB = await B.o('/farm/harvest', { plotId: 5 });
+    ok(hvB.status === 200 && hvB.harvestedByOther === true && hvB.planterId === A.me.id, 'B 可以采摘 A 种熟的菜');
+    ok(hvB.cost === 10 && hvB.profit === 10 && hvB.pickerEarned === 5 && hvB.planterEarned === 15 && hvB.earned === 5, '生菜：成本 10、净收益 10，B 得 5，A 得 10 + 5 = 15');
+    const ptsA1 = (await A.o('/')).me.points, ptsB1 = (await B.o('/')).me.points;
+    ok(ptsA1 === ptsA0 + 15 && ptsB1 === ptsB0 + 5 && hvB.balance === ptsB1, 'A、B 双方积分都已入账（A +15，B +5）');
+    ok(hvB.plots[4].crop === null, '收获后 5 号地恢复空地');
+    const evH = await sb.wait(m => m.type === 'farm' && m.action === 'harvest' && m.plotId === 5);
+    ok(evH.harvestedByOther === true && evH.planterId === A.me.id && evH.planterEarned === 15 && evH.pickerEarned === 5 && evH.planterBalance === ptsA1, 'SSE 广播带上平分结果和种植者余额');
+    ok((await A.o('/farm/harvest', { plotId: 5 })).status === 400, '重复采摘已清空的菜地 → 400');
 
-    // A harvests mature plot #5 → +35 pts & freed
-    const hvOk = await A.o('/farm/harvest', { plotId: 5 });
-    ok(hvOk.status === 200 && hvOk.earned === 35 && hvOk.balance === startPts - 20 + 35, 'A 收获生菜，系统按 35 积分回收并入账');
-    ok(hvOk.plots[4].crop === null, '收获后 5 号地恢复空地');
+    // A plants plot #6, B cannot harvest before maturity
+    await A.o('/farm/plant', { plotId: 6, crop: 'lettuce', autoBuy: true });
+    const early = await B.o('/farm/harvest', { plotId: 6 });
+    ok(early.status === 400 && /还没成熟/.test(early.error), '没成熟时别人不能摘（400）');
+    const p6 = (await A.o('/farm')).plots[5];
+    await sleep(Math.max(100, p6.readyAt - Date.now() + 150));
+
+    // A harvests own mature plot #6 → full sell price 20
+    const a0 = (await A.o('/')).me.points;
+    const hvOk = await A.o('/farm/harvest', { plotId: 6 });
+    ok(hvOk.status === 200 && hvOk.earned === 20 && hvOk.harvestedByOther === false && hvOk.balance === a0 + 20, 'A 收获自己的生菜，系统按 20 积分回收并入账');
+    ok(hvOk.plots[5].crop === null, '收获后 6 号地恢复空地');
+    ok((await B.o('/farm/harvest', { plotId: 6 })).status === 400, '再次重复采摘 → 400');
 
     sb.close();
-    console.log('\n✓ 全部 v0.30 菜地与浇水单元测试通过');
+    console.log('\n✓ 全部 v0.32 菜地与浇水单元测试通过');
   } finally {
     S.stop();
   }

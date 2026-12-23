@@ -249,23 +249,6 @@ function buildCharacter(user) {
   smile.userData.face = 'smile';
   headGroup.add(smile);
 
-  // 用户上传了照片：像 2D 一样在脸前贴一张圆形照片
-  const faceFeatures = [eyeL, eyeR, cheekL, cheekR, nose, smile];
-  const photoUrl = user.photo && window.Icons && window.Icons.photoUrl ? window.Icons.photoUrl(user.photo) : null;
-  if (photoUrl) {
-    const ring = new Mesh(new CircleGeometry(0.132, 28), mat(pal.shirt, 0.7));
-    ring.position.set(0, -0.004, 0.150);
-    const disc = new Mesh(new CircleGeometry(0.120, 28), new MeshBasicMaterial({ color: 0xF1E7DC }));
-    disc.position.set(0, -0.004, 0.154);
-    disc.userData.face = 'photo';
-    headGroup.add(ring, disc);
-    new TextureLoader().load(photoUrl, tex => {
-      tex.colorSpace = SRGBColorSpace;
-      disc.material = new MeshBasicMaterial({ map: tex });
-    }, undefined, () => {});
-    faceFeatures.forEach(f => { f.visible = false; });
-  }
-
   // Detailed Hairstyles matching 2D avatars
   const hairMat = mat(pal.hair, 0.82);
   const hairCap = addShadow(new Mesh(new SphereGeometry(0.175, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.60), hairMat));
@@ -367,7 +350,7 @@ function buildCharacter(user) {
   const rightLeg = makeLeg(1);
   hips.add(leftLeg, rightLeg);
 
-  return { root, hips, torso, headGroup, leftArm, rightArm, leftLeg, rightLeg, wateringCan, coffeeCup, hasPhoto: !!photoUrl };
+  return { root, hips, torso, headGroup, leftArm, rightArm, leftLeg, rightLeg, wateringCan, coffeeCup, };
 }
 
 // ---------- Refined Sculpted Low-Poly Models for ALL 12 Pets ----------
@@ -629,7 +612,7 @@ function buildCropGroup(cropKey, stage) {
   }
 
   if (stage === 2) {
-    const green = cropKey === 'lettuce' ? 0x6BBF64 : cropKey === 'radish' ? 0x5BA35B : cropKey === 'tomato' ? 0x4E8F52 : 0x569A58;
+    const green = cropKey === 'lettuce' ? 0x6BBF64 : cropKey === 'radish' ? 0x5BA35B : cropKey === 'tomato' ? 0x4E8F52 : cropKey === 'corn' ? 0x6FAE4A : cropKey === 'eggplant' ? 0x5C9A5A : 0x569A58;
     const leafMat = mat(green, 0.82);
     for (const [ox, oz] of offsets) {
       if (cropKey === 'tomato') {
@@ -638,6 +621,23 @@ function buildCropGroup(cropKey, stage) {
         const bush = addShadow(new Mesh(new DodecahedronGeometry(0.20, 0), leafMat));
         bush.position.set(ox, 0.40, oz);
         g.add(stake, bush);
+      } else if (cropKey === 'corn') {
+        // 玉米苗：一根直立的茎 + 两侧细长叶片
+        const stalk = addShadow(new Mesh(new CylinderGeometry(0.025, 0.035, 0.62, 6), mat(0x7FB356, 0.85)));
+        stalk.position.set(ox, 0.50, oz);
+        g.add(stalk);
+        for (const sd of [-1, 1]) {
+          const leaf = addShadow(new Mesh(new ConeGeometry(0.06, 0.42, 4), leafMat));
+          leaf.position.set(ox + sd * 0.13, 0.50, oz);
+          leaf.rotation.z = -sd * 0.85;
+          leaf.scale.set(1, 1, 0.35);
+          g.add(leaf);
+        }
+      } else if (cropKey === 'eggplant') {
+        const bush = addShadow(new Mesh(new DodecahedronGeometry(0.19, 0), leafMat));
+        bush.scale.set(1.1, 0.85, 1.1);
+        bush.position.set(ox, 0.38, oz);
+        g.add(bush);
       } else if (cropKey === 'radish') {
         for (let i = 0; i < 4; i++) {
           const leaf = addShadow(new Mesh(new ConeGeometry(0.08, 0.28, 5), leafMat));
@@ -695,6 +695,47 @@ function buildCropGroup(cropKey, stage) {
         const tom = addShadow(new Mesh(new SphereGeometry(0.072, 8, 6), fruitMat));
         tom.position.set(ox + Math.cos(a) * 0.19, 0.44 + (i % 2) * 0.14, oz + Math.sin(a) * 0.19);
         g.add(tom);
+      }
+    } else if (cropKey === 'corn') {
+      // 成熟玉米：高高的茎、修长叶片、金黄玉米棒 + 绿色苞叶
+      const stalk = addShadow(new Mesh(new CylinderGeometry(0.03, 0.045, 1.05, 6), mat(0x86B84E, 0.85)));
+      stalk.position.set(ox, 0.72, oz);
+      g.add(stalk);
+      for (let i = 0; i < 4; i++) {
+        const sd = i % 2 ? 1 : -1;
+        const leaf = addShadow(new Mesh(new ConeGeometry(0.07, 0.56, 4), mat(0x5E9E42, 0.82)));
+        leaf.position.set(ox + sd * 0.18, 0.62 + i * 0.14, oz + (i < 2 ? 0.05 : -0.05));
+        leaf.rotation.z = -sd * 1.05;
+        leaf.scale.set(1, 1, 0.3);
+        g.add(leaf);
+      }
+      const husk = addShadow(new Mesh(new ConeGeometry(0.075, 0.30, 6), mat(0x78B356, 0.8)));
+      husk.position.set(ox + 0.09, 0.78, oz + 0.04);
+      husk.rotation.z = -0.35;
+      const cob = addShadow(new Mesh(new CylinderGeometry(0.045, 0.038, 0.24, 8), mat(0xF2C744, 0.5)));
+      cob.position.set(ox + 0.105, 0.82, oz + 0.06);
+      cob.rotation.z = -0.35;
+      const tassel = addShadow(new Mesh(new ConeGeometry(0.05, 0.16, 5), mat(0xE8D49A, 0.8)));
+      tassel.position.set(ox, 1.31, oz);
+      g.add(husk, cob, tassel);
+    } else if (cropKey === 'eggplant') {
+      // 成熟茄子：深绿叶片丛 + 深紫亮面茄子 + 绿色萼片
+      const bush = addShadow(new Mesh(new DodecahedronGeometry(0.26, 0), mat(0x4C8C4C, 0.82)));
+      bush.scale.set(1.15, 0.8, 1.15);
+      bush.position.set(ox, 0.36, oz);
+      g.add(bush);
+      const fruitMat = mat(0x5B2A86, 0.28, 0.08);
+      const calyxMat = mat(0x5E9A4E, 0.8);
+      for (let i = 0; i < 2; i++) {
+        const sd = i ? 1 : -1;
+        const fruit = addShadow(new Mesh(new SphereGeometry(0.085, 8, 6), fruitMat));
+        fruit.scale.set(0.85, 1.55, 0.85);
+        fruit.position.set(ox + sd * 0.17, 0.27, oz + 0.12);
+        fruit.rotation.z = sd * 0.25;
+        const calyx = addShadow(new Mesh(new ConeGeometry(0.06, 0.07, 5), calyxMat));
+        calyx.position.set(ox + sd * 0.15, 0.41, oz + 0.12);
+        calyx.rotation.z = Math.PI + sd * 0.25;
+        g.add(fruit, calyx);
       }
     } else if (cropKey === 'strawberry') {
       const bush = addShadow(new Mesh(new DodecahedronGeometry(0.25, 0), mat(0x4F9654, 0.82)));
@@ -1773,7 +1814,7 @@ function createScene3D(container, opts = {}) {
   function updatePlotTip(entry, sx, sy) {
     if (!entry) { plotTipEl.hidden = true; return; }
     const p = entry.data;
-    const cropNames = { lettuce: '生菜', radish: '萝卜', tomato: '番茄', strawberry: '草莓' };
+    const cropNames = { lettuce: '生菜', radish: '萝卜', tomato: '番茄', corn: '玉米', eggplant: '茄子', strawberry: '草莓' };
     if (!p || !p.crop) {
       plotTipEl.innerHTML = `<b>#${entry.slot.plotId} 空菜地</b><span>点击播种</span>`;
     } else if (p.mature) {
@@ -2080,20 +2121,6 @@ function createScene3D(container, opts = {}) {
     }
   }
 
-  // 头部轻轻转向镜头，坐着背对镜头的人物也能看清五官
-  const headWorld = new Vector3();
-  function faceCamera(ch, dt) {
-    const hg = ch.rig.headGroup;
-    if (!hg) return;
-    hg.getWorldPosition(headWorld);
-    const want = Math.atan2(camera.position.x - headWorld.x, camera.position.z - headWorld.z);
-    let rel = want - ch.rig.root.rotation.y;
-    rel = Math.atan2(Math.sin(rel), Math.cos(rel));
-    // 允许较大幅度回头（±2.35 弧度），背对镜头坐着的人也会把脸转向镜头
-    const target = Math.max(-2.35, Math.min(2.35, rel));
-    hg.rotation.y = lerpAngle(hg.rotation.y, target, dt * 3);
-  }
-
   function stepPets(dt) {
     const rm = reducedMotion();
     const W = currentRoom.W || 16, D = currentRoom.D || 9;
@@ -2220,7 +2247,7 @@ function createScene3D(container, opts = {}) {
     controls.target.y = Math.max(0, Math.min(3, controls.target.y));
     controls.update();
 
-    for (const ch of characters.values()) { stepCharacter(ch, dt); faceCamera(ch, dt); }
+    for (const ch of characters.values()) stepCharacter(ch, dt);
     stepPets(dt);
     stepParticles(dt);
 
@@ -2271,7 +2298,6 @@ function createScene3D(container, opts = {}) {
       const rect = renderer.domElement.getBoundingClientRect();
       chars[uid] = {
         screen: { x: Math.round(rect.left + (sp.x + 1) / 2 * rect.width), y: Math.round(rect.top + (1 - sp.y) / 2 * rect.height) },
-        hasPhoto: !!c.rig.hasPhoto,
         face: (() => { const f = {}; c.rig.root.traverse(o => { if (o.userData && o.userData.face) f[o.userData.face] = (f[o.userData.face] || 0) + (o.visible ? 1 : 0); }); return f; })(),
         headYaw: Number(c.rig.headGroup.rotation.y.toFixed(3)),
         planOk: !!c.plan,

@@ -762,7 +762,12 @@ O.post('/farm/harvest', wrap(req => {
   farmMember(req);
   const b = req.body || {};
   const r = farm.harvest(req.office.id, req.user.id, b.plotId);
-  live.broadcast(req.office.id, { type: 'farm', action: 'harvest', uid: req.user.id, plotId: r.plotId, crop: r.crop, plots: r.plots });
+  live.broadcast(req.office.id, {
+    type: 'farm', action: 'harvest', uid: req.user.id, plotId: r.plotId, crop: r.crop, plots: r.plots,
+    cropName: r.cropName, harvestedByOther: r.harvestedByOther, pickerId: r.pickerId, pickerName: r.pickerName,
+    planterId: r.planterId, planterName: r.planterName, cost: r.cost, profit: r.profit,
+    planterEarned: r.planterEarned, pickerEarned: r.pickerEarned, planterBalance: r.planterBalance,
+  });
   return { ...r, me: publicMe(q.userById.get(req.user.id), req.office) };
 }));
 O.post('/wave', wrap(req => {
