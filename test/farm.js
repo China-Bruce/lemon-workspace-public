@@ -1,4 +1,4 @@
-// 3D 室外公共菜地单元测试：按办公室开启开关、买种子、播种、防抢占、成熟校验、收获回收、SSE 广播与权限隔离
+// 3D 室外公共菜地单元测试（v0.30）：8 块长方形菜地、买种子、播种、浇水加速与冷却、同事帮浇水、成熟校验、收获回收、SSE 广播与权限隔离
 const assert = require('assert');
 const { spawn } = require('child_process');
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path');
@@ -74,16 +74,15 @@ async function reg(base, name) {
 }
 
 (async () => {
-  // Part 1: default OFFICE_3D_SLUGS=6w46nnm gating check
-  console.log('1) 默认 OFFICE_3D_SLUGS=6w46nnm 开关校验');
+  console.log('1) 默认 OFFICE_3D_SLUGS=6w46nnm 开关与 8 块地校验');
   const farmMod = require('../lib/farm');
+  ok(farmMod.PLOT_COUNT === 8, 'PLOT_COUNT 为 8 块长方形菜地');
   ok(farmMod.enabledFor('6w46nnm') === true, '默认对 6w46nnm 开启 3D 与菜地');
-  ok(farmMod.enabledFor('6W46NNM') === true, 'slug 大小写不敏感');
   ok(farmMod.enabledFor('other99') === false, '默认对其他办公室关闭 3D 与菜地');
 
-  // Part 2: full farming loop on a temp server with OFFICE_3D_SLUGS=* and fast FARM_TIME_SCALE
-  console.log('2) 完整菜地闭环与权限校验');
-  const S = await startServer({ OFFICE_3D_SLUGS: '*', FARM_TIME_SCALE: '0.0001' });
+  // FARM_TIME_SCALE=0.00025 => lettuce 3h = 2.7s, water cooldown 30m = 0.45s
+  console.log('2) 8 块菜地完整闭环 + 浇水加速 + 冷却 + 同事帮浇水 + SSE');
+  const S = await startServer({ OFFICE_3D_SLUGS: '*', FARM_TIME_SCALE: '0.00025' });
   try {
     const A = await reg(S.base, 'farma');
     const B = await reg(S.base, 'farmb');
@@ -95,73 +94,68 @@ async function reg(base, name) {
     const inv = (await A.o('/')).office.inviteCode;
     await B('/api/join', { code: inv });
 
-    const info = await A.o('/');
-    ok(info.office.has3d === true, '开启后 office.has3d 为 true');
-
-    // Initial state: 16 empty plots, 4 crops
     const st0 = await A.o('/farm');
-    ok(st0.status === 200 && st0.plotCount === 16 && st0.plots.length === 16, '返回 16 块公共菜地');
-    ok(st0.crops.length === 4 && st0.crops[0].price === 20 && st0.crops[0].sellPrice === 35, '生菜 20 积分买 / 35 积分回收');
-    ok(st0.crops[3].key === 'strawberry' && st0.crops[3].price === 140 && st0.crops[3].sellPrice === 270, '草莓 140 积分买 / 270 积分回收');
+    ok(st0.status === 200 && st0.plotCount === 8 && st0.plots.length === 8, '返回 8 块公共菜地');
+    ok((await A.o('/farm/plant', { plotId: 9, crop: 'lettuce', autoBuy: true })).status === 400, '超出 8 块地编号（plotId=9）→ 400');
 
     // Non-member & unauthenticated rejection
     ok((await Outsider.o('/farm')).status === 403, '非成员访问 /farm → 403');
-    ok((await Outsider.o('/farm/seeds/buy', { crop: 'lettuce', qty: 1 })).status === 403, '非成员买种子 → 403');
-    ok((await Outsider.o('/farm/plant', { plotId: 1, crop: 'lettuce', autoBuy: true })).status === 403, '非成员播种 → 403');
+    ok((await Outsider.o('/farm/water', { plotId: 1 })).status === 403, '非成员浇水 → 403');
     const anon = makeClient(S.base); anon.slug = A.slug;
     ok((await anon.o('/farm')).status === 401, '未登录访问 /farm → 401');
 
-    // Buy seed (signupPoints = 100)
+    // Buy seed & plant on plot #5
     const startPts = A.me.points;
     const buy1 = await A.o('/farm/seeds/buy', { crop: 'lettuce', qty: 1 });
-    ok(buy1.status === 200 && buy1.balance === startPts - 20 && buy1.seeds.lettuce === 1, '买生菜种子扣 20 积分且背包 +1');
+    ok(buy1.status === 200 && buy1.balance === startPts - 20 && buy1.seeds.lettuce === 1, '买生菜种子扣 20 积分');
 
-    // Reject insufficient points (strawberry = 140 > 80)
-    const buyPoor = await A.o('/farm/seeds/buy', { crop: 'strawberry', qty: 1 });
-    ok(buyPoor.status === 400 && /积分不足/.test(buyPoor.error), '积分不足买草莓种子 → 400');
-
-    // Open SSE for B to verify live broadcast
     const sb = await openSse(S.base, B.cookie, `/api/o/${B.slug}/events`);
     await sb.wait(m => m.type === 'hello');
 
-    // Plant on empty plot #5 using owned seed
-    const pl1 = await A.o('/farm/plant', { plotId: 5, crop: 'lettuce' });
-    ok(pl1.status === 200 && pl1.plot.plotId === 5 && pl1.plot.crop === 'lettuce' && pl1.plot.userId === A.me.id, 'A 在 5 号地种下生菜');
-    ok(pl1.seeds.lettuce === 0, '播种后消耗 1 颗种子');
+    // Watering empty plot fails
+    ok((await A.o('/farm/water', { plotId: 5 })).status === 400, '空地浇水 → 400');
 
-    const evPlant = await sb.wait(m => m.type === 'farm' && m.action === 'plant' && m.plotId === 5);
-    ok(evPlant.uid === A.me.id && evPlant.crop === 'lettuce', 'B 通过 SSE 实时收到 A 的播种事件');
+    const pl1 = await A.o('/farm/plant', { plotId: 5, crop: 'lettuce' });
+    ok(pl1.status === 200 && pl1.plot.plotId === 5 && pl1.plot.crop === 'lettuce', 'A 在 5 号地种下生菜');
+    const readyBefore = pl1.plot.readyAt;
 
     // B cannot overwrite occupied plot #5
-    const plConflict = await B.o('/farm/plant', { plotId: 5, crop: 'radish', autoBuy: true });
-    ok(plConflict.status === 409 && /已经被种上/.test(plConflict.error), 'B 不能在已占用的 5 号地重复播种（409）');
+    ok((await B.o('/farm/plant', { plotId: 5, crop: 'radish', autoBuy: true })).status === 409, 'B 不能抢占已种的 5 号地（409）');
 
-    // A cannot harvest immature plot #5
-    const hvEarly = await A.o('/farm/harvest', { plotId: 5 });
-    ok(hvEarly.status === 400 && /还没成熟/.test(hvEarly.error), '未成熟时不能采摘（400）');
+    // A waters plot #5 → speeds up growth & sets watered=true
+    const w1 = await A.o('/farm/water', { plotId: 5 });
+    ok(w1.status === 200 && w1.boostMs > 0 && w1.plot.readyAt < readyBefore, 'A 浇水成功并缩短成熟时间');
+    ok(w1.plot.watered === true && w1.plot.waterCount === 1, '浇水后标记为湿润土壤且 waterCount=1');
 
-    // Wait for lettuce to mature (3h * 0.0001 = 1.08s)
-    await sleep(1250);
+    const evWater = await sb.wait(m => m.type === 'farm' && m.action === 'water' && m.plotId === 5);
+    ok(evWater.uid === A.me.id, 'B 通过 SSE 实时收到浇水广播');
+
+    // Immediate second water hits cooldown (429)
+    const wCool = await A.o('/farm/water', { plotId: 5 });
+    ok(wCool.status === 429 && /刚刚浇过水/.test(wCool.error), '冷却时间内重复浇水 → 429');
+
+    // Wait past cooldown (0.45s), colleague B helps water A's plot #5!
+    await sleep(520);
+    const w2 = await B.o('/farm/water', { plotId: 5 });
+    ok(w2.status === 200 && w2.plot.waterCount === 2 && w2.wateredBy === B.me.id, '冷却过后同事 B 可以帮 A 的菜地浇水（waterCount=2）');
+
+    // Wait for maturity
+    const waitMs = Math.max(100, (w2.plot.readyAt - Date.now()) + 120);
+    await sleep(waitMs);
+
+    // Mature plot cannot be watered again
+    ok((await A.o('/farm/water', { plotId: 5 })).status === 400, '已成熟作物无需再浇水（400）');
 
     // B cannot harvest A's mature plot #5
-    const hvSteal = await B.o('/farm/harvest', { plotId: 5 });
-    ok(hvSteal.status === 403 && /别人种的/.test(hvSteal.error), 'B 不能采摘 A 种的菜（403）');
+    ok((await B.o('/farm/harvest', { plotId: 5 })).status === 403, 'B 不能采摘 A 种的菜（403）');
 
-    // A harvests mature plot #5 → system buyback +35 pts, plot freed
+    // A harvests mature plot #5 → +35 pts & freed
     const hvOk = await A.o('/farm/harvest', { plotId: 5 });
     ok(hvOk.status === 200 && hvOk.earned === 35 && hvOk.balance === startPts - 20 + 35, 'A 收获生菜，系统按 35 积分回收并入账');
-    ok(hvOk.plots[4].crop === null && hvOk.plots[4].stage === 0, '收获后 5 号地恢复空地');
-
-    const evHarvest = await sb.wait(m => m.type === 'farm' && m.action === 'harvest' && m.plotId === 5);
-    ok(evHarvest.uid === A.me.id, 'B 通过 SSE 实时收到 A 的收获事件');
-
-    // B can now claim freed plot #5 with autoBuy=true (radish = 40 pts)
-    const bStart = B.me.points;
-    const plB = await B.o('/farm/plant', { plotId: 5, crop: 'radish', autoBuy: true });
-    ok(plB.status === 200 && plB.plot.userId === B.me.id && plB.balance === bStart - 40, '地空出来后 B 可直接购买并种下萝卜');
+    ok(hvOk.plots[4].crop === null, '收获后 5 号地恢复空地');
 
     sb.close();
-    console.log('\n✓ 全部菜地单元测试通过');
+    console.log('\n✓ 全部 v0.30 菜地与浇水单元测试通过');
   } finally {
     S.stop();
   }

@@ -1375,3 +1375,12 @@ body.off-office-tab :is(.trial-bar,.trial-join){display:none}
   font-size: 22px;
   background: #F3EFE6;
 }
+
+.s3d-act {
+  font-style: normal;
+  font-size: 10px;
+  color: #4D7359;
+  padding-left: 4px;
+  border-left: 1px solid rgba(38, 53, 45, 0.14);
+}
+.farm-water-row { margin-top: 10px; }

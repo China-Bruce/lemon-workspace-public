@@ -751,6 +751,13 @@ O.post('/farm/plant', wrap(req => {
   live.broadcast(req.office.id, { type: 'farm', action: 'plant', uid: req.user.id, plotId: r.plot.plotId, crop: r.plot.crop, plots: r.plots });
   return { ...r, me: publicMe(q.userById.get(req.user.id), req.office) };
 }));
+O.post('/farm/water', wrap(req => {
+  farmMember(req);
+  const b = req.body || {};
+  const r = farm.water(req.office.id, req.user.id, b.plotId);
+  live.broadcast(req.office.id, { type: 'farm', action: 'water', uid: req.user.id, plotId: r.plotId, crop: r.crop, plots: r.plots });
+  return r;
+}));
 O.post('/farm/harvest', wrap(req => {
   farmMember(req);
   const b = req.body || {};

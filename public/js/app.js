@@ -356,7 +356,7 @@
     const uid = state.me ? state.me.id : null;
     if (uid === mode3dLoadedUid) return;
     mode3dLoadedUid = uid;
-    try { mode3d = localStorage.getItem(mode3dKey()) === '1'; } catch { mode3d = false; }
+    try { mode3d = localStorage.getItem(mode3dKey()) !== '0'; } catch { mode3d = true; }
   }
   const is3d = () => can3d() && mode3d;
 
@@ -403,7 +403,7 @@
     try {
       const f = await oapi('/farm');
       state.farm = f;
-      if (s3dMounted && window.Scene3D) Scene3D.update({ state, farm: state.farm, hour: clock() });
+      if (s3dMounted && window.Scene3D) Scene3D.update({ state, farm: state.farm, skin: skinOf(), hour: clock(), clockOff: musicOff });
       if (farmPopPlotId) renderFarmPop(farmPopPlotId);
       scheduleFarmTick();
       return f;
@@ -415,7 +415,7 @@
     const plot = state.farm.plots.find(p => p.plotId === plotId);
     if (!plot) return;
     // 点击自己已成熟的菜地：直接采摘并由系统按固定回收价回收
-    if (plot.crop && plot.mature && state.me && plot.userId === state.me.id) {
+    if (plot.crop && (plot.mature || (plot.readyAt && Date.now() >= plot.readyAt)) && state.me && plot.userId === state.me.id) {
       doHarvest(plotId);
       return;
     }
@@ -451,12 +451,19 @@
       const pct = Math.round((plot.progress || 0) * 100);
       const mine = !!(state.me && plot.userId === state.me.id);
       const remain = plot.mature ? '已成熟' : I18N.t('约 {} 后成熟', fmtRemain(Math.max(0, (plot.readyAt || 0) - Date.now())));
+      const waterMeta = plot.waterCount > 0 ? I18N.t('已浇水 {} 次', plot.waterCount) : '';
+      const waterBtn = !plot.mature && isMember
+        ? (plot.canWater
+          ? `<button class="btn sm light" style="width:100%" data-fp-water="${plotId}">💧 浇水（加速生长）</button>`
+          : `<button class="btn sm light" style="width:100%" disabled>💧 已浇水 · ${I18N.t('约 {} 后可再浇', fmtRemain(plot.waterCooldownMs || 0))}</button>`)
+        : '';
       pop.innerHTML = `<div class="farm-pop-h"><h4>${I18N.t('菜地 #{}', plotId)} · ${CROP_EMOJI[plot.crop] || ''} ${esc(c.name)}</h4><button class="farm-pop-x" data-fp-close aria-label="关闭">×</button></div>
-        <div class="farm-pop-sub">${I18N.t('种植者：{}', plot.ownerName || '同事')}</div>
+        <div class="farm-pop-sub">${I18N.t('种植者：{}', plot.ownerName || '同事')}${waterMeta ? ' · ' + waterMeta : ''}</div>
         <div class="farm-prog"><i style="width:${pct}%"></i></div>
         <div class="farm-info-meta"><span>${I18N.t('生长进度 {}%', pct)}</span><span>${remain}</span></div>
+        ${waterBtn ? `<div class="farm-water-row">${waterBtn}</div>` : ''}
         ${plot.mature && mine ? `<div style="margin-top:10px"><button class="btn sm" style="width:100%" data-fp-harvest="${plotId}">采摘并回收 +${c.sellPrice} 积分</button></div>` : ''}
-        ${!mine ? `<div class="farm-pop-sub" style="margin:8px 0 0">这是别人种的菜，不能采摘哦</div>` : ''}`;
+        ${!mine && plot.mature ? `<div class="farm-pop-sub" style="margin:8px 0 0">这是别人种的菜，不能采摘哦</div>` : ''}`;
     }
 
     pop.hidden = false;
@@ -476,7 +483,7 @@
       if (state.farm) { state.farm.plots = r.plots; state.farm.seeds = r.seeds; }
       closeFarmPop();
       if (s3dMounted && window.Scene3D) {
-        Scene3D.update({ state, farm: state.farm, hour: clock() });
+        Scene3D.update({ state, farm: state.farm, skin: skinOf(), hour: clock(), clockOff: musicOff });
         if (state.me) Scene3D.triggerAction(state.me.id, 'plant', plotId);
       }
       scheduleFarmTick();
@@ -487,6 +494,22 @@
     }
   }
 
+  async function doWater(plotId) {
+    try {
+      const r = await oapi('/farm/water', { body: { plotId } });
+      if (state.farm) state.farm.plots = r.plots;
+      closeFarmPop();
+      if (s3dMounted && window.Scene3D) {
+        Scene3D.update({ state, farm: state.farm, skin: skinOf(), hour: clock(), clockOff: musicOff });
+        if (state.me) Scene3D.triggerAction(state.me.id, 'water', plotId);
+      }
+      scheduleFarmTick();
+      toast(r.mature ? I18N.t('浇水后「{}」成熟啦，可以采摘了！', r.cropName) : I18N.t('已为 #{} 号菜地浇水，加速生长啦 💧', plotId));
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
   async function doHarvest(plotId) {
     try {
       const r = await oapi('/farm/harvest', { body: { plotId } });
@@ -494,7 +517,7 @@
       if (state.farm) state.farm.plots = r.plots;
       closeFarmPop();
       if (s3dMounted && window.Scene3D) {
-        Scene3D.update({ state, farm: state.farm, hour: clock() });
+        Scene3D.update({ state, farm: state.farm, skin: skinOf(), hour: clock(), clockOff: musicOff });
         if (state.me) Scene3D.triggerAction(state.me.id, 'harvest', plotId);
       }
       scheduleFarmTick();
@@ -508,6 +531,8 @@
     if (e.target.closest('[data-fp-close]')) return closeFarmPop();
     const pl = e.target.closest('[data-fp-plant]');
     if (pl && farmPopPlotId) return doPlant(farmPopPlotId, pl.dataset.fpPlant, pl.dataset.autobuy === '1');
+    const wt = e.target.closest('[data-fp-water]');
+    if (wt) return doWater(Number(wt.dataset.fpWater));
     const hv = e.target.closest('[data-fp-harvest]');
     if (hv) return doHarvest(Number(hv.dataset.fpHarvest));
   });
@@ -526,15 +551,15 @@
       if (!s3dMounted) {
         Scene3D.mount(wrap, {
           onPlotClick: (plotId, pt) => openPlotPop(plotId, pt),
-          onDeskClick: deskId => {
+          onDeskClick: (deskId, ev) => {
             const d = (state.desks || []).find(x => x.id === deskId);
-            if (d && d.user) personMenu(d.user.id);
+            if (d && d.user) personMenu(d.user.id, ev);
             else if (state.me && !hasSeat()) claimDesk(deskId);
           },
         });
         s3dMounted = true;
       }
-      Scene3D.update({ state, farm: state.farm, hour: clock() });
+      Scene3D.update({ state, farm: state.farm, skin: skinOf(), hour: clock(), clockOff: musicOff });
       Scene3D.resize();
       scheduleFarmTick();
     } catch (err) {
@@ -617,7 +642,7 @@
     const seg3d = has3 ? `<div class="vc-seg vc-seg-3d" role="group" aria-label="3D 视图"><button class="${!on3 ? 'on' : ''}" data-mode3d="0">2D</button><button class="${on3 ? 'on' : ''}" data-mode3d="1">3D</button></div>` : '';
     const cam3d = on3 ? `<div class="vc-seg vc-cam" role="group" aria-label="视角"><button data-cam3d="overview">全景</button><button data-cam3d="indoor">室内</button><button data-cam3d="garden">菜地</button></div>` : '';
     el.innerHTML = on3
-      ? `${seg3d}${cam3d}${musicOn() ? `<button class="vc-music ${window.Music && Music.listening() ? 'on' : ''}" data-vcmusic aria-label="办公室音乐" data-tip="办公室音乐"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button>` : ''}`
+      ? `${seg3d}${cam3d}${musicOn() ? `<button class="vc-music ${window.Music && Music.listening() ? 'on' : ''}" data-vcmusic aria-label="办公室音乐" data-tip="办公室音乐"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button>` : ''}<button class="vc-skin ${sk ? '' : 'def'}" data-vcskin aria-label="皮肤" data-tip="皮肤" style="--a:${T.wallB[0]};--b:${T.floor[1]}"></button>`
       : `${seg3d}<div class="vc-seg" role="group" aria-label="视角">${views.map(vb).join('')}<button class="${cur === 'desk' ? 'on' : ''} ${seat ? '' : 'dis'}" data-vc="desk" aria-disabled="${seat ? 'false' : 'true'}" data-tip="${seat ? '坐在工位上看出去' : '认领工位后才能使用桌面视角'}">桌面</button></div>
       ${musicOn() ? `<button class="vc-music ${window.Music && Music.listening() ? 'on' : ''}" data-vcmusic aria-label="办公室音乐" data-tip="办公室音乐"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button>` : ''}
       <button class="vc-skin ${sk ? '' : 'def'}" data-vcskin aria-label="皮肤" data-tip="皮肤" style="--a:${T.wallB[0]};--b:${T.floor[1]}"></button>`;
@@ -904,7 +929,7 @@
         if (!state.farm) state.farm = { plots: m.plots || [], crops: [], seeds: {} };
         else if (m.plots) state.farm.plots = m.plots;
         if (s3dMounted && window.Scene3D) {
-          Scene3D.update({ state, farm: state.farm, hour: clock() });
+          Scene3D.update({ state, farm: state.farm, skin: skinOf(), hour: clock(), clockOff: musicOff });
           if (m.uid && (!state.me || m.uid !== state.me.id) && m.plotId && m.action) {
             Scene3D.triggerAction(m.uid, m.action, m.plotId);
           }
@@ -931,10 +956,10 @@
       else if (m.type === 'activity') { if (m.activity) L.activities[m.uid] = m.activity; else delete L.activities[m.uid]; People.applyActivity(m.uid, m.activity); Voice.refreshZones(); }
       else if (m.type === 'status') { L.statuses[m.uid] = m.status; People.setStatus(m.uid, m.status); }
       else if (m.type === 'presence') { L.online = m.online || []; People.setOnline(L.online); updateOnline(); }
-      if (/^(hello|activity|status|presence)$/.test(m.type)) { deskRefresh(); if (s3dMounted && window.Scene3D) Scene3D.update({ state, farm: state.farm, hour: clock() }); }
+      if (/^(hello|activity|status|presence)$/.test(m.type)) { deskRefresh(); if (s3dMounted && window.Scene3D) Scene3D.update({ state, farm: state.farm, skin: skinOf(), hour: clock(), clockOff: musicOff }); }
       else if (m.type === 'wave') {
         const from = nameOf(m.from);
-        if (!(state.me && m.from === state.me.id)) People.wave(m.to, from);
+        if (!(state.me && m.from === state.me.id)) People.wave(m.to, from); if (s3dMounted && window.Scene3D && m.from) Scene3D.triggerWave(m.from);
         if (state.me && m.to === state.me.id) toast(`${from} 向你打了个招呼 👋`);
       } else if (m.type === 'office') { clearTimeout(officeReload); officeReload = setTimeout(() => load(false), 250); }
     };

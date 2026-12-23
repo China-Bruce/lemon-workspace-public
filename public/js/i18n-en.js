@@ -1551,6 +1551,15 @@ TA 会立刻被移出「{}」（包括语音），工位被释放。不会拉黑
 已在 #{} 号菜地种下「{}」|Planted {} in Plot #{}
 收获了「{}」，系统回收获得 +{} 积分|Harvested {} — sold for +{} pts
 3D 渲染初始化失败，已切回 2D|WebGL unavailable — switched back to 2D
+
+💧 浇水（加速生长）|💧 Water (Speed Up)
+💧 已浇水|💧 Watered
+已浇水 {} 次|Watered {}x
+约 {} 后可再浇|Next water in ~{}
+这棵菜已经成熟啦，可以直接采摘|This crop is already mature and ready to harvest
+刚刚浇过水啦，过一会儿再浇吧|Recently watered — try again shortly
+已为 #{} 号菜地浇水，加速生长啦 💧|Watered Plot #{} — growth sped up 💧
+浇水后「{}」成熟啦，可以采摘了！|Watering finished growing {} — ready to harvest!
 `;
   if (typeof module === 'object' && module.exports) module.exports = RAW;
   else root.I18N_RAW = RAW;
